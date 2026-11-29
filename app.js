@@ -161,9 +161,49 @@
 
   let state = load();
 
+  // The bridge is enabled only after an approved member has loaded the cloud snapshot.
+  // UI drafts and backups stay device-local; shared records are persisted individually.
+  let cloudReady = false;
+  let cloudSnapshot = null;
+  let cloudSaving = Promise.resolve();
+  const sharedData = () => ({ players: state.players, sessions: state.sessions, games: state.games, settings: state.settings });
+  const snapshotShared = () => JSON.parse(JSON.stringify(sharedData()));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const syncCloud = () => {
+    if (!cloudReady) return;
+    const next = snapshotShared();
+    const previous = cloudSnapshot;
+    if (same(previous, next)) return;
+    cloudSnapshot = next;
+    cloudSaving = cloudSaving.then(() => window.PickleCloud.writeChanges(previous, next)).catch(err => {
+      cloudReady = false;
+      cloudSnapshot = null;
+      console.error('Cloud save failed', err);
+      toast('Cloud save failed. Editing paused; reload after checking connection.');
+      window.PickleCloud.lock('Sync failed — reload to retry');
+    });
+  };
+  window.PickleAppBridge = {
+    validate: normalize,
+    localBackup: () => JSON.parse(localStorage.getItem(STORE_KEY) || 'null'),
+    applyCloud(data) {
+      const ui = state.ui, backup = state.backup;
+      state = normalize({ ...data, ui, backup });
+      cloudSnapshot = snapshotShared();
+      cloudReady = true;
+      save();
+      render();
+    },
+    disableCloud() { cloudReady = false; cloudSnapshot = null; },
+    previewImport(data) { return normalize(data); },
+    whenIdle() { return cloudSaving; },
+    refresh() { render(); }
+  };
+
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      syncCloud();
     } catch (err) {
       console.error(err);
       toast("Couldn't save. The phone may be out of storage. Export a backup now.");
@@ -1007,6 +1047,7 @@ Player score   sum of PAE over every game played</pre>
   }
 
   function confirmImport() {
+    if (cloudReady) return toast('Use the cloud import tool to import a backup safely.');
     if (!pendingImport) return;
     const data = pendingImport.data;
     data.ui = { ...defaultState().ui, tab: 'settings' };

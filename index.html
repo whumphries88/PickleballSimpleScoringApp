@@ -20,8 +20,14 @@
         <p id="session-label" class="sub"></p>
       </div>
     </div>
+    <div class="auth-controls">
+      <span id="auth-status" aria-live="polite">Checking sign-in…</span>
+      <button id="auth-button" type="button" disabled>Google sign-in</button>
+    </div>
   </header>
 
+  <div id="cloud-gate" class="cloud-gate" role="status">Sign in with an approved Google account to load shared scores.</div>
+  <div id="cloud-tools" class="cloud-tools" hidden><span id="cloud-sync">Connecting…</span> <button id="cloud-import-button" class="btn small" type="button" hidden>Import backup to cloud</button><input type="file" id="cloud-import-file" accept=".json,application/json" hidden></div>
   <div id="banner"></div>
   <main id="view" tabindex="-1"></main>
 
@@ -52,5 +58,6 @@
 
   <script src="pae.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="firebase-auth.js"></script>
 </body>
 </html>

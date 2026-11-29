@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve it cache-first and refresh it in the background.
 // Bump VERSION whenever you deploy changes so phones pick up the new files.
-const VERSION = 'v18';
+const VERSION = 'v20';
 const CACHE = 'pickle-pae-' + VERSION;
 const ASSETS = [
   './',
@@ -9,6 +9,7 @@ const ASSETS = [
   './styles.css',
   './pae.js',
   './app.js',
+  './firebase-auth.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
