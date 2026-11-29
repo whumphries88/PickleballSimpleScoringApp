@@ -320,3 +320,21 @@ table.plain th, table.plain td { text-align: left; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (min-width: 560px) { .stats { gap: 10px; } }
+.win-by-two { display: flex; justify-content: flex-end; }
+
+/* ---------- Play screen: compact so Save stays on screen (tap targets stay 40px or more) ---------- */
+.play-setup { padding: 10px; margin-bottom: 8px; }
+.play-setup .win-by-two { margin: 2px 0 4px; }
+.play-setup .win-by-two .check { min-height: 28px; }
+.play-setup .hint { margin: 0 0 8px; }
+.play-setup .chips { gap: 6px; }
+.play-setup .chip { min-height: 40px; padding: 5px 12px; }
+.court { margin-bottom: 8px; gap: 8px; }
+.court .side { padding: 8px 10px; gap: 6px; }
+.court .side .names { min-height: 1.3em; flex: 1; }
+.court .stepper button, .court .stepper input { height: 50px; }
+.court .win-btn { min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
+.court ~ .row.between { margin-bottom: 8px !important; }
+.court ~ .expect { padding: 8px 10px; margin-bottom: 8px; font-size: .88rem; line-height: 1.4; }
+.court ~ .btn.big { min-height: 50px; }
+.court ~ .error-text { margin-top: 4px; }

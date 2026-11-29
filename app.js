@@ -351,11 +351,11 @@
     const names = ids.length
       ? ids.map((id) => `${esc(nameOf(id))} <span class="muted">${fmt(snapshotRating(id), 2)}</span>`).join('<br>')
       : `<span class="placeholder">Tap ${size === 1 ? (side === 'A' ? 'a player' : 'their opponent') : 'two players'}</span>`;
-    const avg = ids.length === size && size > 1 ? `Team avg ${fmt(PAE.average(ids.map(snapshotRating)), 3)}` : '&nbsp;';
+    const avg = size === 1 ? '' : `<div class="avg">${ids.length === size ? `Team avg ${fmt(PAE.average(ids.map(snapshotRating)), 3)}` : '&nbsp;'}</div>`;
     return `<div class="side ${side.toLowerCase()}">
       <h3>${size === 1 ? (side === 'A' ? 'Player 1' : 'Player 2') : 'Side ' + side}</h3>
       <div class="names">${names}</div>
-      <div class="avg">${avg}</div>
+      ${avg}
       <div class="stepper">
         <button type="button" data-act="step" data-side="${key}" data-delta="-1" aria-label="Side ${side} minus one point">−</button>
         <input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="99" id="${key}" data-field="score" data-side="${key}" value="${d[key] === '' ? '' : d[key]}" aria-label="Side ${side} points">
@@ -389,19 +389,19 @@
       : 'Tap a player once for <span class="a-text">Side A</span>, again for <span class="b-text">Side B</span>, again to clear.';
     return `
       ${d.editingId ? `<div class="editing-note row between"><span>Editing Game ${gameNumber(d.editingId)}. Ratings stay as they were when it was played.</span><button class="btn small" data-act="cancel-edit">Cancel</button></div>` : ''}
-      <section class="card">
+      <section class="card play-setup">
         <div class="row between">
           ${seg('format', [['singles', 'Singles'], ['doubles', 'Doubles']], d.format, 'Format')}
           <div class="row" style="gap:6px"><span class="hint" style="margin:0">To</span>${seg('target', [[11, '11'], [15, '15'], [21, '21']], d.target, 'Game to')}</div>
         </div>
-        <label class="check"><input type="checkbox" data-field="win-by-two"${d.winByTwo ? ' checked' : ''}> Win by 2 <span class="muted">${
-          d.winByTwo ? '' : `(off: first to ${d.target} wins)`}</span></label>
-        <p class="hint">${hint}</p>
+        <div class="win-by-two"><label class="check"><input type="checkbox" data-field="win-by-two"${d.winByTwo ? ' checked' : ''}> Win by 2 <span class="muted">${
+          d.winByTwo ? '' : `(off: first to ${d.target} wins)`}</span></label></div>
+        ${d.A.length === sideSize(d) && d.B.length === sideSize(d) ? '' : `<p class="hint">${hint}</p>`}
         <div class="chips">${chips || '<span class="muted">No players are marked as available. Check the Players tab.</span>'}</div>
       </section>
       <section class="court">${sideCard('A', d)}${sideCard('B', d)}</section>
       <div class="row between" style="margin-bottom:10px">
-        <span class="hint" style="margin:0">Tap who won, then adjust the other score.</span>
+        <span class="hint" style="margin:0">Tap who won, then adjust.</span>
         <button type="button" class="btn small" id="clear-score" data-act="clear-score">Clear score</button>
       </div>
       <p class="expect" id="expect"></p>
