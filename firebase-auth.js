@@ -4,7 +4,7 @@ import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signO
 import { getFirestore, collection, doc, getDoc, onSnapshot, writeBatch, getDocs, setDoc, runTransaction } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 
 const app = initializeApp({
-  apiKey: 'AIzaSyALkkRqv8Ezv94AVYoMwfJbRi-mul-hkgw',
+  apiKey: 'AIzaSyALKkRqv8Ezv94AVYoMwfJbRi-muI-hkgw',
   authDomain: 'pickle-pae-dev.firebaseapp.com',
   projectId: 'pickle-pae-dev',
   storageBucket: 'pickle-pae-dev.firebasestorage.app',
