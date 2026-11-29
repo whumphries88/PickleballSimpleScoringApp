@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve it cache-first and refresh it in the background.
 // Bump VERSION whenever you deploy changes so phones pick up the new files.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const CACHE = 'pickle-pae-' + VERSION;
 const ASSETS = [
   './',
@@ -17,7 +17,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (event) => {
       const isShell = req.mode === 'navigate' && (path.endsWith('/') || path.endsWith('/index.html'));
       const key = isShell ? './index.html' : req;
       const cached = await cache.match(key, { ignoreSearch: isShell });
-      const network = fetch(req)
+      const network = fetch(req.url, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok && res.type === 'basic' && !res.redirected) cache.put(key, res.clone());
           return res;

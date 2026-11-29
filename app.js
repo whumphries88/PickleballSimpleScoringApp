@@ -786,16 +786,34 @@ Player score   sum of PAE over every game played</pre>
 
       <section class="card stack">
         <h2>Scoring</h2>
-        <label class="field">Rating scale (default ${PAE.DEFAULT_SCALE})
+
+        <label class="field">Rating scale: how much a DUPR gap counts
           <input type="number" step="0.1" min="0.25" max="5" inputmode="decimal" value="${state.settings.scale}" data-field="scale">
         </label>
-        <p class="calib">Smaller numbers make rating gaps count for more. At ${state.settings.scale}: ${cal.map((c) => `${c.gap} gap → ${fmt(c.score[0], 0)}–${fmt(c.score[1], 1)}`).join(' · ')}</p>
+        <p class="calib">Lower = ratings count for more. Higher = ratings count for less. Default is ${PAE.DEFAULT_SCALE}.</p>
+        <table class="plain">
+          <thead><tr><th>DUPR gap</th><th>Predicted game to 11<br>at ${state.settings.scale}</th></tr></thead>
+          <tbody>${cal.map((c) => `<tr><td>${c.gap.toFixed(2)}</td><td>11–${fmt(c.score[1], 1)}</td></tr>`).join('')}</tbody>
+        </table>
+        <details class="why-default">
+          <summary>Why is the default ${PAE.DEFAULT_SCALE}?</summary>
+          <p>It comes from a rule of thumb in DUPR's FAQ: a 0.5 rating gap often means a score of about 11–5. A scale of about 1.46 gives exactly that, and it is rounded to 1.5, which predicts 11–5.1.</p>
+          <p>It is only an estimate. DUPR doesn't publish its formula, and the app hasn't been tested against real match results. Keep the default unless your group's scores are consistently closer (raise it) or more lopsided (lower it) than predicted.</p>
+        </details>
+
         <label class="field">Rank players by
           <select data-field="rank-by">
             <option value="total"${state.settings.rankBy === 'total' ? ' selected' : ''}>Total PAE (default)</option>
-            <option value="perGame"${state.settings.rankBy === 'perGame' ? ' selected' : ''}>PAE per game (fairer if game counts differ)</option>
+            <option value="perGame"${state.settings.rankBy === 'perGame' ? ' selected' : ''}>PAE per game</option>
           </select>
         </label>
+        <p class="calib">${state.settings.rankBy === 'perGame'
+          ? 'Average per game. Fairer when people play different numbers of games, but one lucky game can top the table.'
+          : 'Adds up every game. Best when everyone plays the same number of games.'}</p>
+
+        <button class="btn" data-act="reset-scoring"${
+          state.settings.scale === PAE.DEFAULT_SCALE && state.settings.rankBy === 'total' ? ' disabled' : ''}>Reset to default</button>
+        <p class="calib">Changes here re-score all saved games. Round robin results aren't affected.</p>
       </section>
 
       <section class="card stack">
@@ -1114,6 +1132,11 @@ Player score   sum of PAE over every game played</pre>
       case 'import-cancel':
         pendingImport = null;
         return render();
+      case 'reset-scoring':
+        state.settings = { ...defaultState().settings };
+        save();
+        render();
+        return toast(`Scoring reset: scale ${PAE.DEFAULT_SCALE}, ranked by total PAE.`);
       case 'persist':
         return requestPersistence(true).then(render);
       case 'load-demo':

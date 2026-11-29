@@ -265,6 +265,9 @@ textarea { min-height: 70px; resize: vertical; }
 .check { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .calib { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
+table.plain th, table.plain td { text-align: left; }
+.why-default summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.why-default p { margin: 6px 0 0; font-size: .92rem; }
 .file-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .import-preview { background: var(--gold-soft); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
