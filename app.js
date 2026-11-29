@@ -524,9 +524,9 @@
       ${leaders.length === 1 && top.decidedBy && order[1] && order[1].row.wins === top.row.wins && order[1].row.losses === top.row.losses
         ? `<p>Won the tiebreak on ${top.decidedBy}.</p>` : ''}
       <ol class="rr-list">${order
-        .map((e) => `<li><span class="rk">${e.rank}.</span><span>${esc(e.row.player.name)}</span><span>${record(e.row)}</span><span>${diff(e.row)}</span></li>`)
+        .map((e) => `<li><span class="rk">${e.rank}.</span><span><button type="button" class="name-btn" data-act="show-history" data-id="${esc(e.row.player.id)}" aria-label="Show ${esc(e.row.player.name)}'s games">${esc(e.row.player.name)}</button></span><span>${record(e.row)}</span><span>${diff(e.row)}</span></li>`)
         .join('')}</ol>
-      <p class="hint">Round robin rules, ratings ignored. Most wins, then head-to-head, point differential and points scored.${
+      <p class="hint">Tap a name to see their games. Round robin rules, ratings ignored. Most wins, then head-to-head, point differential and points scored.${
         uneven ? ' Players have played different numbers of games, so compare with care.' : ''}</p>
     </section>`;
   }
@@ -593,8 +593,8 @@
       ${formulaCard()}`;
 
     return head +
-      section('weighted', 'Rating-weighted', 'Who beat their DUPR prediction by the most', weighted) +
-      section('standard', 'Round robin', 'Standard scoring, ratings ignored', roundRobinCard(res));
+      section('standard', 'Round robin', 'Standard scoring, ratings ignored', roundRobinCard(res)) +
+      section('weighted', 'Rating-weighted', 'Who beat their DUPR prediction by the most', weighted);
   }
 
   // ---------------------------------------------------------------- Why?
@@ -1078,6 +1078,9 @@ Player score   sum of PAE over every game played</pre>
         if (detail) detail.scrollIntoView({ block: 'start' });
         return;
       }
+      case 'show-history':
+        state.ui.historyPlayer = el.dataset.id;
+        return setTab('history');
       case 'edit-game':
         return editGame(el.dataset.id);
       case 'delete-game':
