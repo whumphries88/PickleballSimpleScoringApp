@@ -928,15 +928,17 @@ Player score   sum of PAE over every game played</pre>
 
       <section class="card stack">
         <h2>Backup</h2>
-        <p style="margin:0">Last backup: <b>${esc(last)}</b>${state.backup.changesSinceExport ? ` · ${plural(state.backup.changesSinceExport, 'change')} since` : ''}</p>
+        <p style="margin:0">Last download on this device: <b>${esc(last)}</b>${state.backup.changesSinceExport ? ` · ${plural(state.backup.changesSinceExport, 'change')} since` : ''}</p>
         <div class="row">
           <button class="btn primary" data-act="export">Download backup</button>
           ${canShareFiles() ? '<button class="btn" data-act="share">Share backup…</button>' : ''}
-          <label class="btn file-btn">Import backup<input type="file" accept=".json,application/json,text/plain" data-field="import-file"></label>
+          ${readOnly ? '' : '<label class="btn file-btn">Import backup<input type="file" accept=".json,application/json,text/plain" data-field="import-file"></label>'}
         </div>
         ${imp}
-        <p class="hint">${esc(persistText)} ${persistStatus === 'best-effort' ? '<button class="btn small" data-act="persist">Ask again</button>' : ''}</p>
-        <p class="hint">Your scores live only on this phone, inside Chrome. Clearing Chrome's data for this site deletes them, so download a backup after each session.</p>
+        <p class="hint">${cloudReady
+          ? 'Players, games, sessions, and scoring settings are stored in Firebase and sync across approved devices. Download backup saves a JSON copy of the currently loaded shared data to your device.'
+          : 'This app is not connected to Firebase. Backups contain the data currently loaded on this device.'}</p>
+        ${cloudReady ? '<p class="hint">Local drafts and the last-download timestamp stay on this device. A backup is a snapshot, not a live sync.</p>' : `<p class="hint">${esc(persistText)}</p>`}
       </section>
 
       <section class="card stack">
