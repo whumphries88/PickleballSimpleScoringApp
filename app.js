@@ -34,7 +34,7 @@
       games: [],
       currentSessionId: null,
       backup: { lastExportAt: null, changesSinceExport: 0 },
-      ui: { tab: 'play', scope: 'current', standingsView: 'weighted', format: 'singles', historyPlayer: 'all', sort: { key: 'rank', dir: 1 }, whyPlayer: null, draft: defaultDraft() },
+      ui: { tab: 'play', scope: 'current', closed: {}, format: 'singles', historyPlayer: 'all', sort: { key: 'rank', dir: 1 }, whyPlayer: null, draft: defaultDraft() },
     };
   }
 
@@ -109,7 +109,9 @@
     if (ui.tab === 'setup') ui.tab = 'settings';
     const dr = ui.draft && typeof ui.draft === 'object' ? ui.draft : {};
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((id) => knownPlayers.has(id)) : []);
-    ui.standingsView = ui.standingsView === 'standard' ? 'standard' : 'weighted';
+    const closed = ui.closed || {};
+    ui.closed = { weighted: closed.weighted === true, standard: closed.standard === true };
+    delete ui.standingsView;
     ui.format = ['singles', 'doubles', 'all'].includes(ui.format) ? ui.format : 'singles';
     const fmtOk = dr.format === 'doubles' ? 'doubles' : 'singles';
     const size = fmtOk === 'singles' ? 1 : 2;
@@ -565,23 +567,19 @@
       </tr>`)
       .join('');
 
-    const view = state.ui.standingsView;
-    const picker = `<label class="field" style="margin-bottom:12px">Show results by
-      <select data-field="standings-view">
-        <option value="weighted"${view === 'weighted' ? ' selected' : ''}>Rating-weighted winner</option>
-        <option value="standard"${view === 'standard' ? ' selected' : ''}>Standard scoring winner</option>
-      </select>
-    </label>`;
-    if (view === 'standard') return head + picker + roundRobinCard(res);
+    const section = (key, title, subtitle, body) =>
+      `<details class="result-section ${key}" data-section="${key}"${state.ui.closed[key] ? '' : ' open'}>
+        <summary><h2>${title}</h2><span>${subtitle}</span></summary>
+        ${body}
+      </details>`;
 
-    return `${head}${picker}
+    const weighted = `
       <section class="card winner">
         <div class="label">${leaders.length > 1 ? 'Tied for first' : 'Rating-weighted winner'}</div>
         <div class="name">${esc(PAE.joinNames(leaders.map((r) => r.player.name)))}</div>
         <div class="big ${cls(topVal)}">${signed(topVal, 1)} ${perGame ? 'points per game' : 'points'} vs expected</div>
       </section>
       <section class="card">
-        <h2>Rating-weighted standings</h2>
         <div class="table-wrap">
           <table class="clickable ranking">
             <thead><tr>${th}</tr></thead>
@@ -591,8 +589,12 @@
         ${state.ui.format === 'all' ? '<p class="note">Showing singles and doubles together. DUPR rates them separately, so the Singles or Doubles view is usually fairer.</p>' : ''}
         <p class="hint">PAE = points scored minus points expected from everyone's ${formatWord(state.ui.format)} DUPR. Ranked by ${perGame ? 'PAE per game' : 'total PAE'}, then wins, then point differential. Tap a player to see how their score was worked out.</p>
       </section>
-      ${formulaCard()}
-      ${playerDetail(sel, res)}`;
+      ${playerDetail(sel, res)}
+      ${formulaCard()}`;
+
+    return head +
+      section('weighted', 'Rating-weighted', 'Who beat their DUPR prediction by the most', weighted) +
+      section('standard', 'Round robin', 'Standard scoring, ratings ignored', roundRobinCard(res));
   }
 
   // ---------------------------------------------------------------- Why?
@@ -1125,6 +1127,14 @@ Player score   sum of PAE over every game played</pre>
     }
   });
 
+  // Remember which Standings sections are collapsed ("toggle" doesn't bubble, so capture it).
+  document.addEventListener('toggle', (e) => {
+    const key = e.target.dataset && e.target.dataset.section;
+    if (!key) return;
+    state.ui.closed[key] = !e.target.open;
+    save();
+  }, true);
+
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (el.dataset.field !== 'score') return;
@@ -1145,9 +1155,6 @@ Player score   sum of PAE over every game played</pre>
     if (!field) return;
     const p = el.dataset.id && playerById(el.dataset.id);
     switch (field) {
-      case 'standings-view':
-        state.ui.standingsView = el.value;
-        break;
       case 'win-by-two':
         draft().winByTwo = el.checked;
         break;
