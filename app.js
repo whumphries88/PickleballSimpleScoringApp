@@ -780,8 +780,7 @@ Player score   sum of PAE over every game played</pre>
       <section class="card stack">
         <h2>Session</h2>
         <p style="margin:0">Current: <b>${esc(sessionLabel(cur))}</b>${cur ? ` · ${plural(curGames, 'game')}` : ''}</p>
-        ${cur ? `<label class="field">Notes<textarea data-field="session-notes" placeholder="Courts, conditions, who organized…">${esc(cur.notes)}</textarea></label>` : ''}
-        <button class="btn" data-act="new-session">Start a new session</button>
+        <button class="btn primary big" data-act="new-session">Start a new session</button>
         <p class="hint">A new session also starts automatically if you save a game more than 8 hours after the last one.</p>
       </section>
 
@@ -1202,12 +1201,6 @@ Player score   sum of PAE over every game played</pre>
       case 'player-active':
         if (p) p.active = el.checked;
         break;
-      case 'session-notes': {
-        const s = currentSession();
-        if (s) s.notes = el.value;
-        save();
-        return; // no re-render needed
-      }
       case 'scale': {
         const v = parseFloat(el.value);
         if (v >= 0.25 && v <= 5) state.settings.scale = Math.round(v * 100) / 100;
