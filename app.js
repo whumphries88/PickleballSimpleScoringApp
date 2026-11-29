@@ -323,10 +323,13 @@
   function scopeSelect() {
     const id = scopeId();
     const opts = [];
+    // Hide empty historical sessions from the standings/history picker.
+    // Keep the active session visible so a newly started session still works.
+    const sessionsWithGames = new Set(state.games.map((game) => game.sessionId));
     if (state.currentSessionId) opts.push(['current', `This session · ${sessionLabel(currentSession())}`]);
     opts.push(['all', 'All games']);
     state.sessions
-      .filter((s) => s.id !== state.currentSessionId)
+      .filter((s) => s.id !== state.currentSessionId && sessionsWithGames.has(s.id))
       .slice()
       .reverse()
       .forEach((s) => opts.push([s.id, sessionLabel(s)]));
