@@ -541,7 +541,7 @@
     const topVal = perGame ? top.paePerGame : top.pae;
 
     const cols = [
-      ['rank', '#', 1], ['name', 'Player', 1], ['games', 'GP', -1], ['wins', 'W', -1],
+      ['rank', '#', 1], ['name', 'Player', 1], ['games', 'GP', -1], ['wins', 'W', -1], ['losses', 'L', -1],
       ['pointsFor', 'Pts', -1], ['pointDiff', '+/−', -1], ['pae', 'PAE', -1], ['paePerGame', 'PAE/G', -1],
     ];
     const { key, dir } = state.ui.sort;
@@ -558,7 +558,7 @@
       .map((r) => `<tr class="${[r.rank === 1 ? 'top' : '', r === sel ? 'selected' : ''].join(' ').trim()}" data-act="select-player" data-id="${esc(r.player.id)}" aria-selected="${r === sel}">
         <td>${r.rank}</td>
         <td class="l"><button type="button" class="name-btn">${esc(r.player.name)}</button> <span class="muted">${shownRating(r.player)}</span></td>
-        <td>${r.games}</td><td>${r.wins}</td><td>${r.pointsFor}</td>
+        <td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.pointsFor}</td>
         <td class="${cls(r.pointDiff)}">${r.pointDiff > 0 ? '+' : ''}${r.pointDiff}</td>
         <td class="${rankCol === 'pae' ? 'strong ' : ''}${cls(r.pae)}">${signed(r.pae, 2)}</td>
         <td class="${rankCol === 'paePerGame' ? 'strong ' : ''}${cls(r.paePerGame)}">${signed(r.paePerGame, 2)}</td>
@@ -583,7 +583,7 @@
       <section class="card">
         <h2>Rating-weighted standings</h2>
         <div class="table-wrap">
-          <table class="clickable">
+          <table class="clickable ranking">
             <thead><tr>${th}</tr></thead>
             <tbody>${body}</tbody>
           </table>

@@ -172,6 +172,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, th button:foc
 .winner .label { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--gold); }
 .winner .name { font-size: 1.5rem; font-weight: 800; margin: 2px 0; }
 .winner .big { font-size: 1.1rem; font-weight: 700; }
+.ranking th, .ranking td { padding-left: 3px; padding-right: 3px; }
 .winner p { margin: 8px 0 0; }
 .rr .label { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--a); }
 .rr .name { font-size: 1.5rem; font-weight: 800; margin: 2px 0; }
