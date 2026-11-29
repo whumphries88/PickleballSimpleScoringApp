@@ -21,8 +21,8 @@
 
   // ---------------------------------------------------------------- state
 
-  function defaultDraft(format = 'singles', target = 11) {
-    return { format, target, A: [], B: [], scoreA: 0, scoreB: 0, editingId: null };
+  function defaultDraft(format = 'singles', target = 11, winByTwo = true) {
+    return { format, target, winByTwo, A: [], B: [], scoreA: 0, scoreB: 0, editingId: null };
   }
 
   function defaultState() {
@@ -34,7 +34,7 @@
       games: [],
       currentSessionId: null,
       backup: { lastExportAt: null, changesSinceExport: 0 },
-      ui: { tab: 'play', scope: 'current', format: 'singles', historyPlayer: 'all', sort: { key: 'rank', dir: 1 }, whyPlayer: null, draft: defaultDraft() },
+      ui: { tab: 'play', scope: 'current', standingsView: 'weighted', format: 'singles', historyPlayer: 'all', sort: { key: 'rank', dir: 1 }, whyPlayer: null, draft: defaultDraft() },
     };
   }
 
@@ -70,6 +70,7 @@
         sessionId: g.sessionId != null ? String(g.sessionId) : null,
         format: g.sides.A.players.length === 1 ? 'singles' : 'doubles',
         target: [11, 15, 21].includes(g.target) ? g.target : 11,
+        winByTwo: g.winByTwo !== false,
         at: typeof g.at === 'string' && !isNaN(Date.parse(g.at)) ? g.at : new Date().toISOString(),
         sides: { A: copySide(g.sides.A), B: copySide(g.sides.B) },
       }));
@@ -108,11 +109,12 @@
     if (ui.tab === 'setup') ui.tab = 'settings';
     const dr = ui.draft && typeof ui.draft === 'object' ? ui.draft : {};
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((id) => knownPlayers.has(id)) : []);
+    ui.standingsView = ui.standingsView === 'standard' ? 'standard' : 'weighted';
     ui.format = ['singles', 'doubles', 'all'].includes(ui.format) ? ui.format : 'singles';
     const fmtOk = dr.format === 'doubles' ? 'doubles' : 'singles';
     const size = fmtOk === 'singles' ? 1 : 2;
     ui.draft = {
-      ...defaultDraft(fmtOk, [11, 15, 21].includes(dr.target) ? dr.target : 11),
+      ...defaultDraft(fmtOk, [11, 15, 21].includes(dr.target) ? dr.target : 11, dr.winByTwo !== false),
       A: ids(dr.A).slice(0, size),
       B: ids(dr.B).slice(0, size),
       scoreA: Number.isInteger(dr.scoreA) ? dr.scoreA : 0,
@@ -316,6 +318,12 @@
     if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a > 99 || b > 99) return 'Scores must be whole numbers from 0 to 99.';
     if (a === 0 && b === 0) return 'Enter the final score.';
     if (a === b) return "Scores can't be tied. Every game needs a winner.";
+    // The winner finishes on the game-to score; with win by 2 on, play can go past it.
+    const win = Math.max(a, b), lose = Math.min(a, b), t = d.target;
+    if (win < t) return `This game is to ${t}, so the winner needs ${t} points.`;
+    if (!d.winByTwo) return win > t ? `Without win by 2, the game ends at ${t}, so ${win}–${lose} isn't possible.` : null;
+    if (win === t && lose > t - 2) return `Games are won by 2. Play on, for example ${t + 1}–${t - 1}.`;
+    if (win > t && win - lose !== 2) return `Past ${t}, the game ends as soon as someone leads by 2, so ${win}–${lose} isn't possible.`;
     return null;
   }
 
@@ -367,6 +375,8 @@
           ${seg('format', [['singles', 'Singles'], ['doubles', 'Doubles']], d.format, 'Format')}
           <div class="row" style="gap:6px"><span class="hint" style="margin:0">To</span>${seg('target', [[11, '11'], [15, '15'], [21, '21']], d.target, 'Game to')}</div>
         </div>
+        <label class="check"><input type="checkbox" data-field="win-by-two"${d.winByTwo ? ' checked' : ''}> Win by 2 <span class="muted">${
+          d.winByTwo ? '' : `(off: first to ${d.target} wins)`}</span></label>
         <p class="hint">${hint}</p>
         <div class="chips">${chips || '<span class="muted">No players are marked as available. Check the Players tab.</span>'}</div>
       </section>
@@ -443,16 +453,16 @@
     let startedSession = false;
     if (existing) {
       g = existing;
-      Object.assign(g, { format: d.format, target: d.target, sides });
+      Object.assign(g, { format: d.format, target: d.target, winByTwo: d.winByTwo, sides });
     } else {
       startedSession = ensureActiveSession();
-      g = { id: uid(), sessionId: state.currentSessionId, format: d.format, target: d.target, at: new Date().toISOString(), sides };
+      g = { id: uid(), sessionId: state.currentSessionId, format: d.format, target: d.target, winByTwo: d.winByTwo, at: new Date().toISOString(), sides };
       state.games.push(g);
     }
     state.backup.changesSinceExport += 1;
     if (state.ui.format !== 'all') state.ui.format = g.format; // keep the saved game visible in Standings
     const previousDraft = JSON.parse(JSON.stringify(d));
-    state.ui.draft = defaultDraft(d.format, d.target);
+    state.ui.draft = defaultDraft(d.format, d.target, d.winByTwo);
     save();
     render();
 
@@ -476,7 +486,7 @@
     const g = gameById(id);
     if (!g) return;
     state.ui.draft = {
-      format: g.format, target: g.target,
+      format: g.format, target: g.target, winByTwo: g.winByTwo !== false,
       A: [...g.sides.A.players], B: [...g.sides.B.players],
       scoreA: g.sides.A.points, scoreB: g.sides.B.points,
       editingId: id,
@@ -506,7 +516,7 @@
     const diff = (r) => (r.pointDiff > 0 ? '+' : '') + r.pointDiff;
     const uneven = new Set(res.ranked.map((r) => r.games)).size > 1;
     return `<section class="card rr">
-      <div class="label">${leaders.length > 1 ? 'Round robin: tied for first' : 'Round robin winner'}</div>
+      <div class="label">${leaders.length > 1 ? 'Standard scoring: tied for first' : 'Standard scoring winner'}</div>
       <div class="name">${esc(PAE.joinNames(leaders.map((e) => e.row.player.name)))}</div>
       <div class="big">${record(top.row)} record · ${diff(top.row)} point differential</div>
       ${leaders.length === 1 && top.decidedBy && order[1] && order[1].row.wins === top.row.wins && order[1].row.losses === top.row.losses
@@ -514,7 +524,7 @@
       <ol class="rr-list">${order
         .map((e) => `<li><span class="rk">${e.rank}.</span><span>${esc(e.row.player.name)}</span><span>${record(e.row)}</span><span>${diff(e.row)}</span></li>`)
         .join('')}</ol>
-      <p class="hint">Ratings are ignored here. Most wins, then head-to-head, point differential and points scored.${
+      <p class="hint">Round robin rules, ratings ignored. Most wins, then head-to-head, point differential and points scored.${
         uneven ? ' Players have played different numbers of games, so compare with care.' : ''}</p>
     </section>`;
   }
@@ -555,13 +565,21 @@
       </tr>`)
       .join('');
 
-    return `${head}
+    const view = state.ui.standingsView;
+    const picker = `<label class="field" style="margin-bottom:12px">Show results by
+      <select data-field="standings-view">
+        <option value="weighted"${view === 'weighted' ? ' selected' : ''}>Rating-weighted winner</option>
+        <option value="standard"${view === 'standard' ? ' selected' : ''}>Standard scoring winner</option>
+      </select>
+    </label>`;
+    if (view === 'standard') return head + picker + roundRobinCard(res);
+
+    return `${head}${picker}
       <section class="card winner">
         <div class="label">${leaders.length > 1 ? 'Tied for first' : 'Rating-weighted winner'}</div>
         <div class="name">${esc(PAE.joinNames(leaders.map((r) => r.player.name)))}</div>
         <div class="big ${cls(topVal)}">${signed(topVal, 1)} ${perGame ? 'points per game' : 'points'} vs expected</div>
       </section>
-      ${roundRobinCard(res)}
       <section class="card">
         <h2>Rating-weighted standings</h2>
         <div class="table-wrap">
@@ -675,7 +693,7 @@ Player score   sum of PAE over every game played</pre>
           </div>`;
         };
         return `<section class="card game">
-          <div class="meta"><span>Game ${numbers.get(g.id)} · ${g.format === 'singles' ? 'Singles' : 'Doubles'} to ${g.target}</span><span>${date}${time}</span></div>
+          <div class="meta"><span>Game ${numbers.get(g.id)} · ${g.format === 'singles' ? 'Singles' : 'Doubles'} to ${g.target}${g.winByTwo === false ? ', win by 1' : ''}</span><span>${date}${time}</span></div>
           ${line('A')}${line('B')}
           <div class="actions">
             <button class="btn small" data-act="edit-game" data-id="${esc(g.id)}">Edit</button>
@@ -1040,7 +1058,7 @@ Player score   sum of PAE over every game played</pre>
       case 'save-game':
         return saveGame();
       case 'cancel-edit':
-        state.ui.draft = defaultDraft(d.format, d.target);
+        state.ui.draft = defaultDraft(d.format, d.target, d.winByTwo);
         save();
         return render();
       case 'sort': {
@@ -1063,7 +1081,7 @@ Player score   sum of PAE over every game played</pre>
       case 'delete-game':
         if (!confirmTap(el, 'game:' + el.dataset.id)) return;
         state.games = state.games.filter((g) => g.id !== el.dataset.id);
-        if (d.editingId === el.dataset.id) state.ui.draft = defaultDraft(d.format, d.target);
+        if (d.editingId === el.dataset.id) state.ui.draft = defaultDraft(d.format, d.target, d.winByTwo);
         state.backup.changesSinceExport += 1;
         save();
         render();
@@ -1127,6 +1145,12 @@ Player score   sum of PAE over every game played</pre>
     if (!field) return;
     const p = el.dataset.id && playerById(el.dataset.id);
     switch (field) {
+      case 'standings-view':
+        state.ui.standingsView = el.value;
+        break;
+      case 'win-by-two':
+        draft().winByTwo = el.checked;
+        break;
       case 'scope':
         state.ui.scope = el.value;
         break;
