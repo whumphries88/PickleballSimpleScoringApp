@@ -10,9 +10,33 @@ service cloud.firestore {
     }
     function editor(groupId) { return role(groupId) in ['admin', 'editor']; }
     function admin(groupId) { return role(groupId) == 'admin'; }
+    // TEMPORARY bootstrap: only the preselected Google account can create
+    // its own admin membership, and only if it does not already exist.
+    function bootstrapMember(groupId, uid) {
+      return groupId == 'pickle-pae'
+        && signedIn()
+        && request.auth.uid == uid
+        && uid == 'HPB6Eu4m6JT5AOMX6MqxpbP2XfE2'
+        && !exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid))
+        && request.resource.data.keys().hasAll(['role', 'name', 'email'])
+        && request.resource.data.keys().hasOnly(['role', 'name', 'email'])
+        && request.resource.data.role == 'admin'
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.email == request.auth.token.email;
+    }
+    match /groups/{groupId} {
+      allow read: if editor(groupId);
+      allow create: if admin(groupId) && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string;
+      allow update, delete: if false;
+    }
     match /groups/{groupId}/members/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || admin(groupId));
-      allow create, update, delete: if admin(groupId) && request.resource.data.keys().hasOnly(['role', 'email', 'name']) && request.resource.data.role in ['admin', 'editor'];
+      allow create: if bootstrapMember(groupId, uid) ||
+        (admin(groupId) && request.resource.data.keys().hasOnly(['role', 'email', 'name']) && request.resource.data.role in ['admin', 'editor']);
+      allow update: if admin(groupId) && request.resource.data.keys().hasOnly(['role', 'email', 'name']) && request.resource.data.role in ['admin', 'editor'];
+      allow delete: if admin(groupId);
     }
     match /groups/{groupId}/players/{id} {
       allow read: if editor(groupId);

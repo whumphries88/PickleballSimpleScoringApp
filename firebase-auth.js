@@ -4,7 +4,7 @@ import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signO
 import { getFirestore, collection, doc, getDoc, onSnapshot, writeBatch, getDocs, setDoc, runTransaction } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 
 const app = initializeApp({
-  apiKey: 'AIzaSyALKkRqv8Ezv94AVYoMwfJbRi-muI-hkgw',
+  apiKey: 'AIzaSyALkkRqv8Ezv94AVYoMwfJbRi-mul-hkgw',
   authDomain: 'pickle-pae-dev.firebaseapp.com',
   projectId: 'pickle-pae-dev',
   storageBucket: 'pickle-pae-dev.firebasestorage.app',
@@ -14,6 +14,8 @@ const app = initializeApp({
 const auth = getAuth(app);
 const db = getFirestore(app);
 const GROUP = 'pickle-pae';
+const BOOTSTRAP_UID = 'HPB6Eu4m6JT5AOMX6MqxpbP2XfE2';
+const BOOTSTRAP_MODE = new URLSearchParams(location.search).get('setup') === '1';
 const base = ['groups', GROUP];
 const provider = new GoogleAuthProvider();
 const button = document.getElementById('auth-button');
@@ -131,6 +133,41 @@ async function handleUser(user) {
   if (!user) return;
   gate.textContent = 'Checking group membership…';
   try {
+    if (BOOTSTRAP_MODE) {
+      if (user.uid !== BOOTSTRAP_UID) {
+        lock('Setup is only permitted for the designated administrator.');
+        return;
+      }
+      gate.textContent = 'Initializing group…';
+      try {
+        // Only the exact UID can create its own first membership, as enforced by rules.
+        const membershipRef = groupDoc('members', user.uid);
+        const existing = await getDoc(membershipRef);
+        if (!existing.exists()) {
+          await setDoc(membershipRef, {
+            role: 'admin',
+            name: user.displayName || 'Administrator',
+            email: user.email || ''
+          });
+        } else if (existing.data().role !== 'admin') {
+          throw new Error('Existing membership is not admin; setup will not overwrite it.');
+        }
+        const groupRef = doc(db, ...base);
+        if (!(await getDoc(groupRef)).exists()) {
+          await setDoc(groupRef, { name: 'Pickle PAE' });
+        }
+        const settingsRef = groupDoc('settings', 'shared');
+        if (!(await getDoc(settingsRef)).exists()) {
+          await setDoc(settingsRef, { scale: 1.5, rankBy: 'total' });
+        }
+        gate.textContent = 'Setup complete. Loading shared scores…';
+        history.replaceState(null, '', location.pathname);
+      } catch (error) {
+        console.error('Bootstrap failed', error);
+        lock('Setup failed: ' + error.message);
+        return;
+      }
+    }
     const member = await getDoc(groupDoc('members',user.uid));
     if (auth.currentUser?.uid !== user.uid) return;
     if (!member.exists() || !['admin','editor'].includes(member.data().role)) {
