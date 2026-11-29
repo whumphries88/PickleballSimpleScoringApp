@@ -360,7 +360,8 @@
         <input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="99" id="${key}" data-field="score" data-side="${key}" value="${d[key] === '' ? '' : d[key]}" aria-label="Side ${side} points">
         <button type="button" data-act="step" data-side="${key}" data-delta="1" aria-label="Side ${side} plus one point">+</button>
       </div>
-      <button type="button" class="btn small" data-act="set-target" data-side="${key}">Set ${d.target}</button>
+      <button type="button" class="btn win-btn" data-act="set-winner" data-side="${key}" aria-pressed="false">${
+        size === 1 && ids.length ? esc(nameOf(ids[0])) + ' won' : size === 1 ? 'Winner' : 'Side ' + side + ' won'}</button>
     </div>`;
   }
 
@@ -398,6 +399,10 @@
         <div class="chips">${chips || '<span class="muted">No players are marked as available. Check the Players tab.</span>'}</div>
       </section>
       <section class="court">${sideCard('A', d)}${sideCard('B', d)}</section>
+      <div class="row between" style="margin-bottom:10px">
+        <span class="hint" style="margin:0">Tap who won, then enter the other score.</span>
+        <button type="button" class="btn small" id="clear-score" data-act="clear-score">Clear score</button>
+      </div>
       <p class="expect" id="expect"></p>
       <button class="btn primary big" id="save-game" data-act="save-game">${d.editingId ? 'Update game' : 'Save game'}</button>
       <p class="error-text" id="draft-error"></p>
@@ -412,6 +417,22 @@
     return `<button type="button" class="btn big" data-act="rematch">Rematch: ${esc(side(m.A))} vs ${esc(side(m.B))}</button>`;
   }
 
+  /** Give one side the winning score. The loser's score is left for the user to enter. */
+  function pickWinner(key) {
+    const d = draft();
+    const other = key === 'scoreA' ? 'scoreB' : 'scoreA';
+    const mine = Number(d[key]) || 0;
+    const theirs = Number(d[other]) || 0;
+    if (theirs === d.target && mine < d.target - 1) {
+      // The other side was marked as winner by mistake: swap the scores.
+      d[key] = theirs;
+      d[other] = mine;
+    } else {
+      d[key] = d.winByTwo ? Math.max(d.target, theirs + 2) : d.target;
+      if (!d.winByTwo && theirs >= d.target) d[other] = d.target - 1;
+    }
+  }
+
   /** Refresh the expectation line and Save button without re-rendering (keeps keyboard focus). */
   function updatePlayDynamic() {
     const d = draft();
@@ -420,6 +441,13 @@
     const size = sideSize(d);
     const err = draftError(d);
     $('#save-game').disabled = !!err;
+    $('#clear-score').disabled = !Number(d.scoreA) && !Number(d.scoreB);
+    document.querySelectorAll('[data-act="set-winner"]').forEach((b) => {
+      const mine = b.dataset.side === 'scoreA' ? d.scoreA : d.scoreB;
+      const theirs = b.dataset.side === 'scoreA' ? d.scoreB : d.scoreA;
+      const won = Number(mine) >= d.target && Number(mine) > Number(theirs);
+      b.setAttribute('aria-pressed', String(won));
+    });
     const sidesFull = d.A.length === size && d.B.length === size;
     $('#draft-error').textContent = sidesFull && err && (d.scoreA !== 0 || d.scoreB !== 0) ? err : '';
     if (!sidesFull) {
@@ -829,12 +857,12 @@ Player score   sum of PAE over every game played</pre>
           <p>DUPR's FAQ gives a rule of thumb: when ratings differ by 0.5, the score is often about 11–5. “Normal” matches that.</p>
           <p>It is only an estimate, because DUPR doesn't publish its formula. If your group's games are usually closer than the app guesses, choose “A little”. If they are usually more one-sided, choose “A lot”.</p>
         </details>
-        <details class="why-default">
-          <summary>Fine-tune (advanced)</summary>
-          <label class="field">Rating scale. Normal is ${PAE.DEFAULT_SCALE}; a smaller number makes ratings matter more.
-            <input type="number" step="0.1" min="0.25" max="5" inputmode="decimal" value="${state.settings.scale}" data-field="scale">
-          </label>
-        </details>
+        <p class="calib"><b>Fine-tune the rating scale.</b> Normal is ${PAE.DEFAULT_SCALE}. Tap − to make ratings matter more, + to make them matter less.</p>
+        <div class="stepper scale-stepper">
+          <button type="button" data-act="scale-step" data-delta="-0.1" aria-label="Lower rating scale">−</button>
+          <input type="number" step="0.1" min="0.25" max="5" inputmode="decimal" value="${state.settings.scale}" data-field="scale" aria-label="Rating scale">
+          <button type="button" data-act="scale-step" data-delta="0.1" aria-label="Raise rating scale">+</button>
+        </div>
 
         <label class="field">Rank players by
           <select data-field="rank-by">
@@ -1117,9 +1145,23 @@ Player score   sum of PAE over every game played</pre>
         save();
         return render();
       }
-      case 'set-target':
-        d[el.dataset.side] = d.target;
-        $('#' + el.dataset.side).value = d.target;
+      case 'scale-step': {
+        const next = Math.round((state.settings.scale + Number(el.dataset.delta)) * 100) / 100;
+        state.settings.scale = Math.min(5, Math.max(0.25, next));
+        save();
+        return render();
+      }
+      case 'clear-score':
+        d.scoreA = 0;
+        d.scoreB = 0;
+        $('#scoreA').value = 0;
+        $('#scoreB').value = 0;
+        save();
+        return updatePlayDynamic();
+      case 'set-winner':
+        pickWinner(el.dataset.side);
+        $('#scoreA').value = d.scoreA;
+        $('#scoreB').value = d.scoreB;
         save();
         return updatePlayDynamic();
       case 'save-game':

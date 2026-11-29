@@ -159,7 +159,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, th button:foc
   border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0;
   -moz-appearance: textfield;
 }
+.scale-stepper { grid-template-columns: 64px 1fr 64px; }
+.scale-stepper button { background: var(--brand); color: var(--brand-ink); border-color: transparent; }
+.scale-stepper input[type="number"] { font-size: 1.5rem; padding: 0; }
 .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.win-btn { width: 100%; min-height: 48px; border: 2px solid var(--brand); background: transparent; overflow-wrap: anywhere; }
+.win-btn[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); }
+.win-btn[aria-pressed="true"]::before { content: "✓ "; }
 .expect {
   background: var(--surface-2); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: .92rem;
 }
