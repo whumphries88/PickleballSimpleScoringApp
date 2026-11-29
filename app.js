@@ -6,6 +6,7 @@
   const DEMO = new URLSearchParams(location.search).has('demo');
   const STORE_KEY = DEMO ? 'pickle-pae:demo' : 'pickle-pae:v1';
   const BACKUP_NUDGE_AT = 5; // changes since last export before we nag
+  const LOSER_START = 5; // loser's score filled in when a winner is tapped
   const NEW_SESSION_GAP_MS = 8 * 60 * 60 * 1000; // auto-start a session after an 8h break
   const { fmt, signed, plural } = PAE;
 
@@ -400,7 +401,7 @@
       </section>
       <section class="court">${sideCard('A', d)}${sideCard('B', d)}</section>
       <div class="row between" style="margin-bottom:10px">
-        <span class="hint" style="margin:0">Tap who won, then enter the other score.</span>
+        <span class="hint" style="margin:0">Tap who won, then adjust the other score.</span>
         <button type="button" class="btn small" id="clear-score" data-act="clear-score">Clear score</button>
       </div>
       <p class="expect" id="expect"></p>
@@ -417,7 +418,7 @@
     return `<button type="button" class="btn big" data-act="rematch">Rematch: ${esc(side(m.A))} vs ${esc(side(m.B))}</button>`;
   }
 
-  /** Give one side the winning score. The loser's score is left for the user to enter. */
+  /** Give one side the winning score. An untouched loser score starts at 5, a common finish, to save taps. */
   function pickWinner(key) {
     const d = draft();
     const other = key === 'scoreA' ? 'scoreB' : 'scoreA';
@@ -430,6 +431,7 @@
     } else {
       d[key] = d.winByTwo ? Math.max(d.target, theirs + 2) : d.target;
       if (!d.winByTwo && theirs >= d.target) d[other] = d.target - 1;
+      if (!theirs) d[other] = LOSER_START;
     }
   }
 
