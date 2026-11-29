@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function member(groupId) {
+      return signedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+    function role(groupId) {
+      return member(groupId) ? get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role : null;
+    }
+    function editor(groupId) { return role(groupId) in ['admin', 'editor']; }
+    function admin(groupId) { return role(groupId) == 'admin'; }
+    match /groups/{groupId}/members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || admin(groupId));
+      allow create, update, delete: if admin(groupId) && request.resource.data.keys().hasOnly(['role', 'email', 'name']) && request.resource.data.role in ['admin', 'editor'];
+    }
+    match /groups/{groupId}/players/{id} {
+      allow read: if editor(groupId);
+      allow create, update: if editor(groupId) && request.resource.data.id == id
+        && request.resource.data.keys().hasOnly(['id','name','dupr','duprDoubles','active'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.dupr is number;
+      allow delete: if editor(groupId);
+    }
+    match /groups/{groupId}/sessions/{id} {
+      allow read: if editor(groupId);
+      allow create, update: if editor(groupId) && request.resource.data.id == id
+        && request.resource.data.keys().hasOnly(['id','date','notes'])
+        && request.resource.data.date is string;
+      allow delete: if editor(groupId);
+    }
+    match /groups/{groupId}/games/{id} {
+      allow read: if editor(groupId);
+      allow create, update: if editor(groupId) && request.resource.data.id == id
+        && request.resource.data.keys().hasOnly(['id','sessionId','format','target','winByTwo','at','sides'])
+        && request.resource.data.format in ['singles','doubles']
+        && request.resource.data.target in [11,15,21]
+        && request.resource.data.sides is map;
+      allow delete: if editor(groupId);
+    }
+    match /groups/{groupId}/settings/shared {
+      allow read: if editor(groupId);
+      allow create, update: if editor(groupId)
+        && request.resource.data.keys().hasOnly(['scale','rankBy'])
+        && request.resource.data.scale is number
+        && request.resource.data.scale >= 0.25 && request.resource.data.scale <= 5
+        && request.resource.data.rankBy in ['total','perGame'];
+      allow delete: if false;
+    }
+  }
+}
