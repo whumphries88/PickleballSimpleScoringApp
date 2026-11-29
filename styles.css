@@ -188,6 +188,11 @@ td br + .muted, th br { font-size: .8em; }
 .clickable tbody tr { cursor: pointer; }
 .clickable tbody tr:active td { background: var(--surface-2); }
 tr.top td { background: var(--gold-soft); }
+tr.selected td { box-shadow: inset 0 2px 0 var(--brand), inset 0 -2px 0 var(--brand); }
+.name-btn { appearance: none; border: 0; background: none; padding: 0; font-weight: 700; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+#player-detail { scroll-margin-top: 72px; }
+.demo-bar { background: var(--gold-soft); color: var(--text); text-align: center; font-size: .85rem; padding: 6px 12px; }
+.demo-bar a { color: inherit; font-weight: 700; }
 td .rk { display: inline-block; min-width: 1.4em; color: var(--muted); }
 td.strong { font-weight: 800; }
 tfoot td { color: var(--muted); font-size: .8rem; border-bottom: 0; white-space: normal; text-align: left; }

@@ -11,7 +11,7 @@ PAE             PAE_A = points_A − Exp_A   (PAE_B = −PAE_A)
 ```
 
 A scale of 1.5 makes a 0.5 rating gap predict about 11–5, matching DUPR's published rule of thumb. This is
-an approximation, not DUPR's own (unpublished) formula. You can change the scale in **Setup**.
+an approximation, not DUPR's own (unpublished) formula. You can change the scale in **Settings**.
 
 ## Files
 
@@ -30,7 +30,7 @@ an approximation, not DUPR's own (unpublished) formula. You can change the scale
 python -m http.server 8000      # or VS Code "Live Server"
 ```
 Open http://localhost:8000. In DevTools, open **Application → Manifest / Service workers** to check installability.
-Setup → **Load example games** loads a 4-player singles round robin: Alice goes 3–0 but finishes last on PAE, and Carol wins.
+For test data, open http://localhost:8000/demo.html (demo mode uses separate storage). **Try an example** loads a 4-player singles round robin: Alice goes 3–0 but finishes last on PAE, and Carol wins.
 
 ## Deploy to GitHub Pages and install on the Pixel
 
@@ -43,5 +43,5 @@ All paths are relative, so the app works from a `/<repo>/` subpath.
 ## Data safety
 
 Data is stored in Chrome's site storage on the phone. Clearing Chrome's site data deletes it.
-Use **Setup → Download backup** (or **Share backup**) after each session. The app shows a reminder after 5 changes.
+Use **Settings → Download backup** (or **Share backup**) after each session. The app shows a reminder after 5 changes.
 It also requests persistent storage, and Chrome usually grants this once the app is installed.

@@ -131,10 +131,10 @@
       <p>In VS Code, open a terminal (<kbd>Ctrl</kbd>+<kbd>`</kbd>) in the project folder and start a local web server:</p>
 <pre><code>python -m http.server 8000</code></pre>
       <ol>
-        <li>Open <a href="http://localhost:8000" target="_blank" rel="noopener">http://localhost:8000</a> in Chrome.</li>
-        <li>Go to <span class="menu">Setup → Load example games</span> to check it works. Carol should win the standings.</li>
+        <li>Open <a href="http://localhost:8000/demo.html" target="_blank" rel="noopener">http://localhost:8000/demo.html</a> in Chrome. This demo keeps test data apart from your real scores.</li>
+        <li>Tap <span class="menu">Try an example</span> to check it works. Carol should win the standings.</li>
         <li>Press <kbd>F12</kbd>, then <span class="menu">Application → Manifest</span>. There should be no red errors under "Installability".</li>
-        <li>Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>. Afterwards, use <span class="menu">Setup → Erase all data</span> in that browser if you like. Your phone has its own separate data.</li>
+        <li>Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>. Your phone has its own separate data.</li>
       </ol>
     </div>
   </section>
@@ -255,11 +255,11 @@ git push -u origin main</code></pre>
     <div class="step-body">
       <ol>
         <li>Open <b>Pickle PAE</b> from the home screen.</li>
-        <li>Go to <span class="menu">Setup</span> and add each player's name and DUPR rating.</li>
+        <li>Go to the <span class="menu">Players</span> tab and add each player's name and DUPR rating.</li>
         <li><b>Optional test:</b> turn on Airplane mode and reopen the app. It should still work. Turn Airplane mode off again.</li>
-        <li>Go to the <span class="menu">Backup</span> section in Setup and check the storage message. Once the app is installed, it should say storage is <i>protected</i>.</li>
+        <li>Go to the <span class="menu">Backup</span> section in the Settings tab and check the storage message. Once the app is installed, it should say storage is <i>protected</i>.</li>
       </ol>
-      <div class="warn"><b>Your scores live only on this phone, inside Chrome.</b> Clearing Chrome's browsing data for this site deletes them. After each session, tap <span class="menu">Setup → Download backup</span>, or <span class="menu">Share backup…</span> to save it to Google Drive or email it to yourself. To restore, use <span class="menu">Import backup</span>.</div>
+      <div class="warn"><b>Your scores live only on this phone, inside Chrome.</b> Clearing Chrome's browsing data for this site deletes them. After each session, tap <span class="menu">Settings → Download backup</span>, or <span class="menu">Share backup…</span> to save it to Google Drive or email it to yourself. To restore, use <span class="menu">Import backup</span>.</div>
     </div>
   </section>
 
@@ -328,7 +328,7 @@ git push</code></pre>
 
     <details class="trouble">
       <summary>My players and games disappeared</summary>
-      <p>This usually means Chrome's site data was cleared, for example via <span class="menu">Settings → Privacy → Delete browsing data</span> with "Cookies and site data" ticked. Open <span class="menu">Setup → Import backup</span> and pick your latest backup file from Downloads or Drive.</p>
+      <p>This usually means Chrome's site data was cleared, for example via <span class="menu">Settings → Privacy → Delete browsing data</span> with "Cookies and site data" ticked. Open <span class="menu">Settings → Import backup</span> and pick your latest backup file from Downloads or Drive.</p>
     </details>
 
     <details class="trouble">

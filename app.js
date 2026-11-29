@@ -2,7 +2,9 @@
 (() => {
   'use strict';
 
-  const STORE_KEY = 'pickle-pae:v1';
+  // Demo mode (opened through demo.html) offers example data and keeps it in separate storage.
+  const DEMO = new URLSearchParams(location.search).has('demo');
+  const STORE_KEY = DEMO ? 'pickle-pae:demo' : 'pickle-pae:v1';
   const BACKUP_NUDGE_AT = 5; // changes since last export before we nag
   const NEW_SESSION_GAP_MS = 8 * 60 * 60 * 1000; // auto-start a session after an 8h break
   const { fmt, signed, plural } = PAE;
@@ -102,6 +104,8 @@
     };
 
     const ui = { ...base.ui, ...(d.ui && typeof d.ui === 'object' ? d.ui : {}) };
+    if (ui.tab === 'why') ui.tab = 'standings'; // tabs from earlier versions
+    if (ui.tab === 'setup') ui.tab = 'settings';
     const dr = ui.draft && typeof ui.draft === 'object' ? ui.draft : {};
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((id) => knownPlayers.has(id)) : []);
     ui.format = ['singles', 'doubles', 'all'].includes(ui.format) ? ui.format : 'singles';
@@ -237,7 +241,9 @@
         `<button class="btn primary" data-act="seg" data-name="viewFormat" data-value="${other}">Show ${other}</button>`);
     }
     return emptyCard(title, text,
-      state.players.length ? '<button class="btn primary" data-act="tab" data-tab="play">Record a game</button>' : '<button class="btn" data-act="load-demo">Try an example</button>');
+      state.players.length
+        ? '<button class="btn primary" data-act="tab" data-tab="play">Record a game</button>'
+        : '<button class="btn primary" data-act="tab" data-tab="players">Add players</button>' + demoButton());
   }
 
   /** Game number within its own session, in the order played. */
@@ -274,6 +280,8 @@
   function emptyCard(title, text, actions = '') {
     return `<section class="card empty"><h2>${title}</h2><p>${text}</p>${actions ? `<div class="row" style="justify-content:center">${actions}</div>` : ''}</section>`;
   }
+
+  const demoButton = () => (DEMO ? '<button class="btn" data-act="load-demo">Try an example</button>' : '');
 
   // ---------------------------------------------------------------- Play
 
@@ -336,7 +344,7 @@
       return emptyCard(
         'Add your players first',
         "Enter each player's name and DUPR rating once, then come back here to record games.",
-        '<button class="btn primary" data-act="tab" data-tab="setup">Add players</button><button class="btn" data-act="load-demo">Try an example</button>'
+        '<button class="btn primary" data-act="tab" data-tab="players">Add players</button>' + demoButton()
       );
     }
     const d = draft();
@@ -360,7 +368,7 @@
           <div class="row" style="gap:6px"><span class="hint" style="margin:0">To</span>${seg('target', [[11, '11'], [15, '15'], [21, '21']], d.target, 'Game to')}</div>
         </div>
         <p class="hint">${hint}</p>
-        <div class="chips">${chips || '<span class="muted">No players are marked as available. Check Setup.</span>'}</div>
+        <div class="chips">${chips || '<span class="muted">No players are marked as available. Check the Players tab.</span>'}</div>
       </section>
       <section class="court">${sideCard('A', d)}${sideCard('B', d)}</section>
       <p class="expect" id="expect"></p>
@@ -492,7 +500,7 @@
   function renderStandings() {
     const games = scopedGames();
     const head = viewFilters();
-    if (!games.length) return head + emptyForFormat('No games here yet', 'Saved games show up here, ranked by points above expectation.');
+    if (!games.length) return head + emptyForFormat('No games here yet', 'Saved games show up here, ranked by points above expectation.') + formulaCard();
     const res = compute(games);
     const shownRating = (p) => (p.dupr == null ? '' : fmt(ratingOf(p, state.ui.format), 2));
     const leaders = res.ranked.filter((r) => r.rank === 1);
@@ -513,10 +521,11 @@
       })
       .join('');
     const rankCol = perGame ? 'paePerGame' : 'pae';
+    const sel = res.ranked.find((r) => r.player.id === state.ui.whyPlayer) || top;
     const body = sortRows(res.ranked)
-      .map((r) => `<tr class="${r.rank === 1 ? 'top' : ''}" data-act="open-why" data-id="${esc(r.player.id)}">
+      .map((r) => `<tr class="${[r.rank === 1 ? 'top' : '', r === sel ? 'selected' : ''].join(' ').trim()}" data-act="select-player" data-id="${esc(r.player.id)}" aria-selected="${r === sel}">
         <td>${r.rank}</td>
-        <td class="l"><b>${esc(r.player.name)}</b> <span class="muted">${shownRating(r.player)}</span></td>
+        <td class="l"><button type="button" class="name-btn">${esc(r.player.name)}</button> <span class="muted">${shownRating(r.player)}</span></td>
         <td>${r.games}</td><td>${r.wins}</td><td>${r.pointsFor}</td>
         <td class="${cls(r.pointDiff)}">${r.pointDiff > 0 ? '+' : ''}${r.pointDiff}</td>
         <td class="${rankCol === 'pae' ? 'strong ' : ''}${cls(r.pae)}">${signed(r.pae, 2)}</td>
@@ -529,7 +538,6 @@
         <div class="label">${leaders.length > 1 ? 'Tied for first' : 'Rating-weighted winner'}</div>
         <div class="name">${esc(PAE.joinNames(leaders.map((r) => r.player.name)))}</div>
         <div class="big ${cls(topVal)}">${signed(topVal, 1)} ${perGame ? 'points per game' : 'points'} vs expected</div>
-        <p>${esc(PAE.summarize(res))}</p>
       </section>
       <section class="card">
         <div class="table-wrap">
@@ -539,8 +547,10 @@
           </table>
         </div>
         ${state.ui.format === 'all' ? '<p class="note">Showing singles and doubles together. DUPR rates them separately, so the Singles or Doubles view is usually fairer.</p>' : ''}
-        <p class="hint">PAE = points scored minus points expected from everyone's ${formatWord(state.ui.format)} DUPR. Ranked by ${perGame ? 'PAE per game' : 'total PAE'}, then wins, then point differential. Tap a player to see why.</p>
-      </section>`;
+        <p class="hint">PAE = points scored minus points expected from everyone's ${formatWord(state.ui.format)} DUPR. Ranked by ${perGame ? 'PAE per game' : 'total PAE'}, then wins, then point differential. Tap a player to see how their score was worked out.</p>
+      </section>
+      ${playerDetail(sel, res)}
+      ${formulaCard()}`;
   }
 
   // ---------------------------------------------------------------- Why?
@@ -557,19 +567,12 @@ Expected pts   Exp_A = E_A × (points_A + points_B)
 PAE            PAE_A = points_A − Exp_A    (PAE_B = −PAE_A)
 Player score   sum of PAE over every game played</pre>
       <p>At scale ${scale}, ${cal}.</p>
-      <p class="note">The scale is tuned to DUPR's published rule of thumb that "a 0.5 rating difference often translates to a score around 11-5". DUPR's real formula isn't public, so this approximates DUPR's approach and doesn't reproduce your official rating changes. Change the scale in Setup.</p>
+      <p class="note">The scale is tuned to DUPR's published rule of thumb that "a 0.5 rating difference often translates to a score around 11-5". DUPR's real formula isn't public, so this approximates DUPR's approach and doesn't reproduce your official rating changes. Change the scale in Settings.</p>
     </details>`;
   }
 
-  function renderWhy() {
-    const games = scopedGames();
-    const head = viewFilters();
-    if (!games.length) return head + emptyForFormat('Nothing to explain yet', 'Once games are saved, pick a player here to see how their score was worked out.') + formulaCard();
-    const res = compute(games);
-    const sel = res.ranked.find((r) => r.player.id === state.ui.whyPlayer) || res.ranked[0];
-    const chips = res.ranked
-      .map((r) => `<button type="button" class="chip ${r === sel ? 'selected' : ''}" data-act="why-player" data-id="${esc(r.player.id)}" aria-pressed="${r === sel}">${r.rank}. ${esc(r.player.name)} <small class="${cls(r.pae)}">${signed(r.pae, 1)}</small></button>`)
-      .join('');
+  /** Plain-language explanation and game-by-game breakdown for one player. */
+  function playerDetail(sel, res) {
     const lines = PAE.explainPlayer(sel, res, nameOf);
     const rows = sel.details
       .map((d) => `<tr>
@@ -583,9 +586,8 @@ Player score   sum of PAE over every game played</pre>
       </tr>`)
       .join('');
     const doubles = sel.details.some((d) => d.partners.length);
-    return `${head}
-      <div class="chipbar" role="group" aria-label="Choose a player">${chips}</div>
-      <section class="card">
+    return `
+      <section class="card" id="player-detail">
         <div class="row between"><h2 style="margin:0;font-size:1.35rem">${esc(sel.player.name)}</h2><span class="muted">${
           state.ui.format === 'doubles' ? 'Doubles' : 'Singles'} DUPR ${sel.player.dupr != null ? fmt(ratingOf(sel.player, state.ui.format), 3) : '?'}</span></div>
         <div class="stats">
@@ -606,8 +608,7 @@ Player score   sum of PAE over every game played</pre>
           </table>
         </div>
         ${doubles ? '<p class="note">As with DUPR, a doubles score can\'t show which partner carried the team, so both partners get the same PAE for a game. Rotating partners is what separates individual players.</p>' : ''}
-      </section>
-      ${formulaCard()}`;
+      </section>`;
   }
 
   // ---------------------------------------------------------------- History
@@ -657,7 +658,7 @@ Player score   sum of PAE over every game played</pre>
     return head + cards;
   }
 
-  // ---------------------------------------------------------------- Setup
+  // ---------------------------------------------------------------- Players & Settings
 
   let pendingImport = null;
   let persistStatus = 'unknown';
@@ -670,7 +671,7 @@ Player score   sum of PAE over every game played</pre>
     }
   }
 
-  function renderSetup() {
+  function renderPlayers() {
     const gamesFor = (id) => state.games.filter((g) => g.sides.A.players.includes(id) || g.sides.B.players.includes(id)).length;
     const playerRows = state.players
       .map((p) => {
@@ -687,6 +688,26 @@ Player score   sum of PAE over every game played</pre>
       })
       .join('');
 
+    return `
+      <section class="card add-card">
+        <h2>Add a player</h2>
+        <form class="add-player" data-form="add-player" autocomplete="off">
+          <label class="field name">Name<input type="text" name="name" maxlength="40" placeholder="New player's name" required></label>
+          <label class="field">Singles DUPR<input type="number" name="dupr" step="0.001" min="2" max="8" inputmode="decimal" placeholder="3.500" required></label>
+          <label class="field">Doubles DUPR<input type="number" name="duprDoubles" step="0.001" min="2" max="8" inputmode="decimal" placeholder="Optional"></label>
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <p class="hint" style="margin-bottom:0">Ratings run from 2.000 to 8.000. DUPR rates singles and doubles separately. Leave doubles blank to use the singles rating for doubles games too.</p>
+      </section>
+
+      <section class="card">
+        <div class="row between" style="margin-bottom:6px"><h2 style="margin:0">Your players</h2><span class="muted" style="font-size:.85rem">${plural(state.players.length, 'player')}</span></div>
+        ${state.players.length ? `<div class="player-head"><span>Name</span><span>Singles</span><span></span></div>${playerRows}` : '<p class="hint">No players yet. Add your first one above.</p>'}
+        ${state.players.length ? `<p class="hint">Tap a name or rating to change it. Changes only affect games saved afterwards, because each game keeps the ratings it was played at. Players with games can't be deleted, but you can hide them from the Play screen.</p>` : ''}
+      </section>`;
+  }
+
+  function renderSettings() {
     const cur = currentSession();
     const curGames = cur ? state.games.filter((g) => g.sessionId === cur.id).length : 0;
     const cal = PAE.calibration(state.settings.scale, 11);
@@ -707,23 +728,6 @@ Player score   sum of PAE over every game played</pre>
       : '';
 
     return `
-      <section class="card add-card">
-        <h2>Add a player</h2>
-        <form class="add-player" data-form="add-player" autocomplete="off">
-          <label class="field name">Name<input type="text" name="name" maxlength="40" placeholder="New player's name" required></label>
-          <label class="field">Singles DUPR<input type="number" name="dupr" step="0.001" min="2" max="8" inputmode="decimal" placeholder="3.500" required></label>
-          <label class="field">Doubles DUPR<input type="number" name="duprDoubles" step="0.001" min="2" max="8" inputmode="decimal" placeholder="Optional"></label>
-          <button class="btn primary" type="submit">Add</button>
-        </form>
-        <p class="hint" style="margin-bottom:0">Ratings run from 2.000 to 8.000. DUPR rates singles and doubles separately. Leave doubles blank to use the singles rating for doubles games too.</p>
-      </section>
-
-      <section class="card">
-        <div class="row between" style="margin-bottom:6px"><h2 style="margin:0">Your players</h2><span class="muted" style="font-size:.85rem">${plural(state.players.length, 'player')}</span></div>
-        ${state.players.length ? `<div class="player-head"><span>Name</span><span>Singles</span><span></span></div>${playerRows}` : '<p class="hint">No players yet. Add your first one above.</p>'}
-        ${state.players.length ? `<p class="hint">Tap a name or rating to change it. Changes only affect games saved afterwards, because each game keeps the ratings it was played at. Players with games can't be deleted, but you can hide them from the Play screen.</p>` : ''}
-      </section>
-
       <section class="card stack">
         <h2>Session</h2>
         <p style="margin:0">Current: <b>${esc(sessionLabel(cur))}</b>${cur ? ` · ${plural(curGames, 'game')}` : ''}</p>
@@ -762,7 +766,7 @@ Player score   sum of PAE over every game played</pre>
       <section class="card stack">
         <h2>More</h2>
         <div class="row">
-          ${state.games.length ? '' : '<button class="btn" data-act="load-demo">Load example games</button>'}
+          ${state.games.length ? '' : demoButton()}
           <button class="btn danger" data-act="erase-all">Erase all data</button>
         </div>
         <p class="hint">Pickle PAE works offline once it has loaded. Ratings are entered by hand, since DUPR doesn't offer a public lookup.</p>
@@ -814,7 +818,7 @@ Player score   sum of PAE over every game played</pre>
     state.ui.format = 'singles';
     save();
     setTab('standings');
-    toast('Example loaded: 4 players, 6 singles games. Erase it from Setup when you are done.');
+    toast('Example loaded: 4 players, 6 singles games. Erase it from Settings when you are done.');
   }
 
   // ---------------------------------------------------------------- backup
@@ -874,7 +878,7 @@ Player score   sum of PAE over every game played</pre>
   function confirmImport() {
     if (!pendingImport) return;
     const data = pendingImport.data;
-    data.ui = { ...defaultState().ui, tab: 'setup' };
+    data.ui = { ...defaultState().ui, tab: 'settings' };
     data.backup = { lastExportAt: pendingImport.exportedAt, changesSinceExport: 0 };
     state = data;
     pendingImport = null;
@@ -895,7 +899,7 @@ Player score   sum of PAE over every game played</pre>
     } catch (_) {
       persistStatus = 'unsupported';
     }
-    if (state.ui.tab === 'setup') render();
+    if (state.ui.tab === 'settings') render();
   }
 
   // ---------------------------------------------------------------- toast & confirm
@@ -937,11 +941,11 @@ Player score   sum of PAE over every game played</pre>
 
   // ---------------------------------------------------------------- render & navigation
 
-  const views = { play: renderPlay, standings: renderStandings, why: renderWhy, history: renderHistory, setup: renderSetup };
+  const views = { play: renderPlay, players: renderPlayers, standings: renderStandings, history: renderHistory, settings: renderSettings };
 
   function renderBanner() {
     const n = state.backup.changesSinceExport;
-    if (n < BACKUP_NUDGE_AT || !state.games.length || state.ui.tab === 'setup') return '';
+    if (n < BACKUP_NUDGE_AT || !state.games.length || state.ui.tab === 'settings') return '';
     return `<div class="banner"><span>${plural(n, 'change')} since your last backup.</span><button class="btn small" data-act="export">Back up now</button></div>`;
   }
 
@@ -1017,12 +1021,14 @@ Player score   sum of PAE over every game played</pre>
         save();
         return render();
       }
-      case 'open-why':
-      case 'why-player':
+      case 'select-player': {
         state.ui.whyPlayer = el.dataset.id;
-        if (act === 'open-why') return setTab('why');
         save();
-        return render();
+        render();
+        const detail = $('#player-detail');
+        if (detail) detail.scrollIntoView({ block: 'start' });
+        return;
+      }
       case 'edit-game':
         return editGame(el.dataset.id);
       case 'delete-game':
@@ -1064,7 +1070,7 @@ Player score   sum of PAE over every game played</pre>
       case 'erase-all':
         if (!confirmTap(el, 'erase')) return;
         state = defaultState();
-        state.ui.tab = 'setup';
+        state.ui.tab = 'settings';
         save();
         render();
         return toast('All data erased.');
@@ -1167,6 +1173,13 @@ Player score   sum of PAE over every game played</pre>
 
   // ---------------------------------------------------------------- start
 
+  if (DEMO) {
+    document.title = 'Pickle PAE (demo)';
+    const note = document.createElement('div');
+    note.className = 'demo-bar';
+    note.innerHTML = 'Demo mode: test data only, kept apart from your real scores. <a href="./">Open the real app</a>';
+    $('#banner').before(note);
+  }
   render();
   if (loadProblem) toast(loadProblem);
   requestPersistence(state.games.length > 0);
