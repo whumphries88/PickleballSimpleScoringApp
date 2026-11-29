@@ -97,6 +97,34 @@ test('singles round robin (the in-app example) and singles wording', () => {
   assert.match(PAE.summarize(res), /as the higher-rated player/);
 });
 
+test('round robin ranks on wins, then head-to-head, then points', () => {
+  const g = (i, a, b, pa, pb) => ({
+    id: 'rr' + i,
+    at: '2026-11-28T12:0' + i + ':00.000Z',
+    sides: { A: { players: [a], ratings: [r[a]], points: pa }, B: { players: [b], ratings: [r[b]], points: pb } },
+  });
+  const order = (games) => PAE.roundRobin(PAE.standings(players, games, { scale: 1.5 }));
+
+  const clean = order([
+    g(0, 'alice', 'bob', 11, 6), g(1, 'carol', 'dan', 11, 8), g(2, 'alice', 'carol', 11, 5),
+    g(3, 'bob', 'dan', 11, 7), g(4, 'alice', 'dan', 11, 3), g(5, 'carol', 'bob', 11, 9),
+  ]);
+  assert.deepEqual(clean.map((e) => e.row.player.id), ['alice', 'carol', 'bob', 'dan']);
+
+  // Alice and Bob both 1-1; Bob has the better differential but Alice beat Bob.
+  const h2h = order([g(0, 'alice', 'bob', 11, 9), g(1, 'carol', 'alice', 11, 0), g(2, 'bob', 'dan', 11, 0)]);
+  const ids = h2h.map((e) => e.row.player.id);
+  assert.ok(ids.indexOf('alice') < ids.indexOf('bob'));
+
+  // Three-way cycle: head-to-head is level, so point differential decides.
+  const cycle = order([g(0, 'alice', 'bob', 11, 2), g(1, 'bob', 'carol', 11, 9), g(2, 'carol', 'alice', 11, 9)]);
+  assert.deepEqual(cycle.map((e) => e.row.player.id), ['alice', 'carol', 'bob']);
+  assert.equal(cycle[0].decidedBy, 'point differential');
+
+  const level = order([g(0, 'alice', 'bob', 11, 5), g(1, 'bob', 'alice', 11, 5)]);
+  assert.deepEqual(level.map((e) => e.rank), [1, 1]);
+});
+
 test('ties share a rank and per-game ranking works', () => {
   const two = [players[2], players[3]];
   const g = { id: 'x', at: '2026-01-01T00:00:00Z', sides: { A: { players: ['carol'], ratings: [3], points: 11 }, B: { players: ['dan'], ratings: [3], points: 11 } } };

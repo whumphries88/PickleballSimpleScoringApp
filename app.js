@@ -497,6 +497,28 @@
     });
   }
 
+  /** The traditional result: wins first, ratings ignored. */
+  function roundRobinCard(res) {
+    const order = PAE.roundRobin(res);
+    const leaders = order.filter((e) => e.rank === 1);
+    const top = leaders[0];
+    const record = (r) => `${r.wins}–${r.losses}`;
+    const diff = (r) => (r.pointDiff > 0 ? '+' : '') + r.pointDiff;
+    const uneven = new Set(res.ranked.map((r) => r.games)).size > 1;
+    return `<section class="card rr">
+      <div class="label">${leaders.length > 1 ? 'Round robin: tied for first' : 'Round robin winner'}</div>
+      <div class="name">${esc(PAE.joinNames(leaders.map((e) => e.row.player.name)))}</div>
+      <div class="big">${record(top.row)} record · ${diff(top.row)} point differential</div>
+      ${leaders.length === 1 && top.decidedBy && order[1] && order[1].row.wins === top.row.wins && order[1].row.losses === top.row.losses
+        ? `<p>Won the tiebreak on ${top.decidedBy}.</p>` : ''}
+      <ol class="rr-list">${order
+        .map((e) => `<li><span class="rk">${e.rank}.</span><span>${esc(e.row.player.name)}</span><span>${record(e.row)}</span><span>${diff(e.row)}</span></li>`)
+        .join('')}</ol>
+      <p class="hint">Ratings are ignored here. Most wins, then head-to-head, point differential and points scored.${
+        uneven ? ' Players have played different numbers of games, so compare with care.' : ''}</p>
+    </section>`;
+  }
+
   function renderStandings() {
     const games = scopedGames();
     const head = viewFilters();
@@ -539,7 +561,9 @@
         <div class="name">${esc(PAE.joinNames(leaders.map((r) => r.player.name)))}</div>
         <div class="big ${cls(topVal)}">${signed(topVal, 1)} ${perGame ? 'points per game' : 'points'} vs expected</div>
       </section>
+      ${roundRobinCard(res)}
       <section class="card">
+        <h2>Rating-weighted standings</h2>
         <div class="table-wrap">
           <table class="clickable">
             <thead><tr>${th}</tr></thead>
@@ -549,8 +573,8 @@
         ${state.ui.format === 'all' ? '<p class="note">Showing singles and doubles together. DUPR rates them separately, so the Singles or Doubles view is usually fairer.</p>' : ''}
         <p class="hint">PAE = points scored minus points expected from everyone's ${formatWord(state.ui.format)} DUPR. Ranked by ${perGame ? 'PAE per game' : 'total PAE'}, then wins, then point differential. Tap a player to see how their score was worked out.</p>
       </section>
-      ${playerDetail(sel, res)}
-      ${formulaCard()}`;
+      ${formulaCard()}
+      ${playerDetail(sel, res)}`;
   }
 
   // ---------------------------------------------------------------- Why?
@@ -559,7 +583,12 @@
     const scale = state.settings.scale;
     const cal = PAE.calibration(scale, 11).map((c) => `a ${c.gap} gap predicts about ${fmt(c.score[0], 0)}–${fmt(c.score[1], 1)}`).join(', ');
     return `<details class="card formula">
-      <summary>How the score is calculated</summary>
+      <summary>What does PAE mean?</summary>
+      <p><b>PAE stands for Points Above Expected.</b> Everyone's DUPR is used to predict how the points in a game should split. PAE is how many more points you scored than that prediction.</p>
+      <p><b class="pos">Positive</b>: you did better than your rating predicted. <b class="neg">Negative</b>: you did worse. Near zero: about as expected.</p>
+      <p>Example: you're expected to score 6 points and you score 9, so your PAE is <b class="pos">+3</b>, even if you lost. A heavy favorite can win and still have a negative PAE.</p>
+      <p>Standings add up your PAE over every game. <b>PAE/G</b> is the average per game.</p>
+      <p><b>How it's calculated</b></p>
       <pre>Rating         R = the player's singles DUPR
                    (doubles: average doubles DUPR of the pair)
 Expected share E_A = 1 / (1 + 10^(−(R_A − R_B) / ${scale}))
@@ -655,7 +684,7 @@ Player score   sum of PAE over every game played</pre>
         </section>`;
       })
       .join('');
-    return head + cards;
+    return head + cards + formulaCard();
   }
 
   // ---------------------------------------------------------------- Players & Settings

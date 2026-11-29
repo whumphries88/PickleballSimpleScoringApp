@@ -138,6 +138,48 @@
     return { rows, ranked, gameCount: ordered.length, rankKey };
   }
 
+  /**
+   * Standard round robin order, ignoring ratings. Takes a standings() result.
+   * Most wins (then fewest losses), then head-to-head among the tied players,
+   * then point differential, then points scored. Still level = shared rank.
+   * Returns [{row, rank, headToHead, decidedBy}].
+   */
+  function roundRobin(result) {
+    const groups = new Map();
+    result.ranked.forEach((row) => {
+      const key = row.wins + '-' + row.losses;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    });
+    const entries = [];
+    [...groups.values()]
+      .sort((a, b) => b[0].wins - a[0].wins || a[0].losses - b[0].losses)
+      .forEach((rows) => {
+        const tied = new Set(rows.map((r) => r.player.id));
+        const group = rows.map((row) => ({
+          row,
+          headToHead: row.details
+            .filter((d) => d.opponents.some((id) => tied.has(id)))
+            .reduce((sum, d) => sum + (d.result === 'W' ? 1 : d.result === 'L' ? -1 : 0), 0),
+        }));
+        const cmp = (x, y) =>
+          y.headToHead - x.headToHead || y.row.pointDiff - x.row.pointDiff || y.row.pointsFor - x.row.pointsFor;
+        group.sort(cmp);
+        const start = entries.length;
+        group.forEach((e, i) => {
+          e.rank = i > 0 && cmp(group[i - 1], e) === 0 ? group[i - 1].rank : start + i + 1;
+          const next = group[i + 1];
+          e.decidedBy = !next ? null
+            : e.headToHead !== next.headToHead ? 'head-to-head'
+            : e.row.pointDiff !== next.row.pointDiff ? 'point differential'
+            : e.row.pointsFor !== next.row.pointsFor ? 'points scored'
+            : null;
+          entries.push(e);
+        });
+      });
+    return entries;
+  }
+
   // ---------- formatting & plain-language explanations ----------
 
   function fmt(n, digits) {
@@ -271,7 +313,7 @@
 
   return {
     DEFAULT_SCALE, MIN_DUPR, MAX_DUPR,
-    expectedShare, average, predictedScore, analyzeGame, standings,
+    expectedShare, average, predictedScore, analyzeGame, standings, roundRobin,
     summarize, explainPlayer, calibration,
     fmt, signed, ordinal, joinNames, plural,
   };
