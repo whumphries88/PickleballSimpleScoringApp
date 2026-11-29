@@ -19,6 +19,7 @@
   'use strict';
 
   const DEFAULT_SCALE = 1.5;
+  const BASE_TARGET = 11; // PAE from games to 15 or 21 is scaled to this length
   const MIN_DUPR = 2;
   const MAX_DUPR = 8;
   const EPS = 1e-9;
@@ -46,9 +47,11 @@
     const shareA = expectedShare(ratingA, ratingB, scale);
     const total = A.points + B.points;
     const expectedA = shareA * total;
-    const paeA = A.points - expectedA;
+    const weight = BASE_TARGET / (game.target || BASE_TARGET);
+    const paeA = (A.points - expectedA) * weight;
     return {
       total,
+      weight,
       winner: A.points > B.points ? 'A' : B.points > A.points ? 'B' : null,
       A: { players: A.players, rating: ratingA, share: shareA, points: A.points, expected: expectedA, pae: paeA },
       B: { players: B.players, rating: ratingB, share: 1 - shareA, points: B.points, expected: total - expectedA, pae: -paeA },
@@ -118,6 +121,7 @@
             expected: mine.expected,
             oppExpected: opp.expected,
             pae: mine.pae,
+            weight: g.weight,
             result: g.winner === side ? 'W' : g.winner ? 'L' : 'T',
           });
         });
@@ -267,6 +271,9 @@
       ' expected to score ' + fmt(row.expectedFor) + ' points across ' + plural(row.games, 'game') +
       ' and actually scored ' + row.pointsFor + ', which is ' + verdict + '.'
     );
+    if (row.details.some((d) => d.weight !== 1)) {
+      out.push('Games to 15 or 21 are scaled down to count like games to 11, so the PAE total is ' + signed(row.pae) + '.');
+    }
 
     const pick = row.pae >= 0 ? (d, b) => d.pae > b.pae : (d, b) => d.pae < b.pae;
     const key = row.details.reduce((b, d) => (pick(d, b) ? d : b));
@@ -274,12 +281,8 @@
       const who = key.partners.length ? name + ' and ' + joinNames(key.partners.map(nameOf)) : name;
       const verb = key.partners.length ? 'were' : 'was';
       const rating = key.partners.length ? 'avg ' + fmt(key.teamRating, 2) : fmt(key.teamRating, 2);
-      const hi = Math.round(Math.max(key.expected, key.oppExpected));
-      const lo = Math.round(Math.min(key.expected, key.oppExpected));
       const expectation =
-        Math.abs(key.share - 0.5) < 0.02
-          ? 'expected to play about even'
-          : 'expected to ' + (key.share > 0.5 ? 'win' : 'lose') + ' about ' + hi + '–' + lo;
+        'expected to score about ' + fmt(key.expected) + ' of the ' + (key.points + key.oppPoints) + ' points';
       const scoreHi = Math.max(key.points, key.oppPoints);
       const scoreLo = Math.min(key.points, key.oppPoints);
       let result;

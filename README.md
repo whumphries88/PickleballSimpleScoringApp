@@ -11,7 +11,7 @@ PAE             PAE_A = points_A − Exp_A   (PAE_B = −PAE_A)
 ```
 
 A scale of 1.5 makes a 0.5 rating gap predict about 11–5, matching DUPR's published rule of thumb. This is
-an approximation, not DUPR's own (unpublished) formula. You can change the scale in **Settings**.
+an approximation, not DUPR's own (unpublished) formula. In **Settings** you can choose how much ratings matter (A lot / Normal / A little). PAE from games to 15 or 21 is scaled by 11 / target so every game counts alike.
 
 ## Files
 

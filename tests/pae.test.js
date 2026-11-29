@@ -93,7 +93,7 @@ test('singles round robin (the in-app example) and singles wording', () => {
   const nameOf = (id) => players.find((p) => p.id === id).name;
   const carol = PAE.explainPlayer(by.carol, res, nameOf).join(' ');
   assert.match(carol, /Carol was expected to score 17\.3 points across 3 games and actually scored 27/);
-  assert.match(carol, /when Carol \(3\.00\) was expected to lose about 14–6 against Bob \(3\.50\) and won 11–9/);
+  assert.match(carol, /when Carol \(3\.00\) was expected to score about 6\.3 of the 20 points against Bob \(3\.50\) and won 11–9/);
   assert.match(PAE.summarize(res), /as the higher-rated player/);
 });
 
@@ -123,6 +123,15 @@ test('round robin ranks on wins, then head-to-head, then points', () => {
 
   const level = order([g(0, 'alice', 'bob', 11, 5), g(1, 'bob', 'alice', 11, 5)]);
   assert.deepEqual(level.map((e) => e.rank), [1, 1]);
+});
+
+test('games to 21 count the same as games to 11', () => {
+  const side = (id, points) => ({ players: [id], ratings: [r[id]], points });
+  const short = { target: 11, sides: { A: side('alice', 11), B: side('bob', 11) } };
+  const long = { target: 21, sides: { A: side('alice', 21), B: side('bob', 21) } };
+  close(PAE.analyzeGame(long, 1.5).A.pae, PAE.analyzeGame(short, 1.5).A.pae, 1e-9);
+  assert.equal(PAE.analyzeGame(short, 1.5).weight, 1);
+  close(PAE.analyzeGame(long, 1.5).weight, 11 / 21, 1e-9);
 });
 
 test('ties share a rank and per-game ranking works', () => {

@@ -179,7 +179,17 @@
   const sessionById = (id) => state.sessions.find((s) => s.id === id);
   const currentSession = () => sessionById(state.currentSessionId) || null;
   const byTime = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
-  const compute = (games) => PAE.standings(state.players, games, state.settings);
+  function compute(games) {
+    const res = PAE.standings(state.players, games, state.settings);
+    const severalSessions = new Set(games.map((g) => g.sessionId)).size > 1;
+    res.rows.forEach((row) => row.details.forEach((d) => (d.number = gameLabel(d.gameId, severalSessions))));
+    return res;
+  }
+
+  function gameLabel(id, withDate) {
+    const n = gameNumber(id);
+    return withDate ? `${n} (${new Date(gameById(id).at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })})` : n;
+  }
 
   function sessionLabel(s) {
     if (!s) return 'No session yet';
@@ -243,6 +253,10 @@
     if (f !== 'all' && all.some((g) => g.format === other)) {
       return emptyCard(`No ${f} games here`, `There ${all.length === 1 ? 'is' : 'are'} ${plural(all.filter((g) => g.format === other).length, other + ' game')} in this view.`,
         `<button class="btn primary" data-act="seg" data-name="viewFormat" data-value="${other}">Show ${other}</button>`);
+    }
+    if (!all.length && state.games.length) {
+      return emptyCard('No games in this session yet', `You have ${plural(state.games.length, 'game')} from earlier.`,
+        '<button class="btn primary" data-act="tab" data-tab="play">Record a game</button><button class="btn" data-act="show-all">Show all games</button>');
     }
     return emptyCard(title, text,
       state.players.length
@@ -346,6 +360,7 @@
         <input type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="99" id="${key}" data-field="score" data-side="${key}" value="${d[key] === '' ? '' : d[key]}" aria-label="Side ${side} points">
         <button type="button" data-act="step" data-side="${key}" data-delta="1" aria-label="Side ${side} plus one point">+</button>
       </div>
+      <button type="button" class="btn small" data-act="set-target" data-side="${key}">Set ${d.target}</button>
     </div>`;
   }
 
@@ -385,7 +400,16 @@
       <section class="court">${sideCard('A', d)}${sideCard('B', d)}</section>
       <p class="expect" id="expect"></p>
       <button class="btn primary big" id="save-game" data-act="save-game">${d.editingId ? 'Update game' : 'Save game'}</button>
-      <p class="error-text" id="draft-error"></p>`;
+      <p class="error-text" id="draft-error"></p>
+      ${rematchButton(d)}`;
+  }
+
+  /** Offer the same players again once the form is empty. */
+  function rematchButton(d) {
+    const m = state.ui.lastMatch;
+    if (!m || d.editingId || d.A.length || d.B.length || ![...m.A, ...m.B].every(playerById)) return '';
+    const side = (ids) => PAE.joinNames(ids.map(nameOf));
+    return `<button type="button" class="btn big" data-act="rematch">Rematch: ${esc(side(m.A))} vs ${esc(side(m.B))}</button>`;
   }
 
   /** Refresh the expectation line and Save button without re-rendering (keeps keyboard focus). */
@@ -416,7 +440,7 @@
     }
     if (!err) {
       const total = d.scoreA + d.scoreB;
-      const paeA = d.scoreA - share * total;
+      const paeA = (d.scoreA - share * total) * (11 / d.target);
       html += `<br>If saved: ${sideName('A', d)} <b class="${cls(paeA)}">${signed(paeA, 2)}</b> · ${sideName('B', d)} <b class="${cls(-paeA)}">${signed(-paeA, 2)}</b> points vs expected.`;
     }
     expectEl.innerHTML = html;
@@ -465,8 +489,10 @@
     if (state.ui.format !== 'all') state.ui.format = g.format; // keep the saved game visible in Standings
     const previousDraft = JSON.parse(JSON.stringify(d));
     state.ui.draft = defaultDraft(d.format, d.target, d.winByTwo);
+    if (!existing) state.ui.lastMatch = { format: d.format, target: d.target, winByTwo: d.winByTwo, A: [...d.A], B: [...d.B] };
     save();
-    render();
+    if (existing) setTab('history');
+    else render();
 
     const a = PAE.analyzeGame(g, state.settings.scale);
     const label = (side) => (g.format === 'singles' ? nameOf(g.sides[side].players[0]) : side);
@@ -518,7 +544,7 @@
     const diff = (r) => (r.pointDiff > 0 ? '+' : '') + r.pointDiff;
     const uneven = new Set(res.ranked.map((r) => r.games)).size > 1;
     return `<section class="card rr">
-      <div class="label">${leaders.length > 1 ? 'Standard scoring: tied for first' : 'Standard scoring winner'}</div>
+      <div class="label">${leaders.length > 1 ? 'Tied for first' : 'Winner'}</div>
       <div class="name">${esc(PAE.joinNames(leaders.map((e) => e.row.player.name)))}</div>
       <div class="big">${record(top.row)} record · ${diff(top.row)} point differential</div>
       ${leaders.length === 1 && top.decidedBy && order[1] && order[1].row.wins === top.row.wins && order[1].row.losses === top.row.losses
@@ -575,7 +601,7 @@
 
     const weighted = `
       <section class="card winner">
-        <div class="label">${leaders.length > 1 ? 'Tied for first' : 'Rating-weighted winner'}</div>
+        <div class="label">${leaders.length > 1 ? 'Tied for first' : 'Winner'}</div>
         <div class="name">${esc(PAE.joinNames(leaders.map((r) => r.player.name)))}</div>
         <div class="big ${cls(topVal)}">${signed(topVal, 1)} ${perGame ? 'points per game' : 'points'} vs expected</div>
       </section>
@@ -614,9 +640,10 @@
 Expected share E_A = 1 / (1 + 10^(−(R_A − R_B) / ${scale}))
 Expected pts   Exp_A = E_A × (points_A + points_B)
 PAE            PAE_A = points_A − Exp_A    (PAE_B = −PAE_A)
+Longer games   PAE × 11 / (15 or 21)
 Player score   sum of PAE over every game played</pre>
       <p>At scale ${scale}, ${cal}.</p>
-      <p class="note">The scale is tuned to DUPR's published rule of thumb that "a 0.5 rating difference often translates to a score around 11-5". DUPR's real formula isn't public, so this approximates DUPR's approach and doesn't reproduce your official rating changes. Change the scale in Settings.</p>
+      <p class="note">The scale is tuned to DUPR's published rule of thumb that "a 0.5 rating difference often translates to a score around 11-5". DUPR's real formula isn't public, so this approximates DUPR's approach and doesn't reproduce your official rating changes. Change how much ratings matter in Settings.</p>
     </details>`;
   }
 
@@ -653,7 +680,7 @@ Player score   sum of PAE over every game played</pre>
           <table class="compact">
             <thead><tr><th class="l">Game</th><th>${doubles ? 'Avg<br>us/them' : 'DUPR<br>me/opp'}</th><th>Score</th><th>Exp<br>pts</th><th>PAE</th></tr></thead>
             <tbody>${rows}</tbody>
-            <tfoot><tr><td colspan="5">Total: scored ${sel.pointsFor}, expected ${fmt(sel.expectedFor, 1)}, so PAE ${signed(sel.pae, 2)}.</td></tr></tfoot>
+            <tfoot><tr><td colspan="5">Total: scored ${sel.pointsFor}, expected ${fmt(sel.expectedFor, 1)}, so PAE ${signed(sel.pae, 2)}${sel.details.some((d) => d.weight !== 1) ? ' after scaling longer games' : ''}.</td></tr></tfoot>
           </table>
         </div>
         ${doubles ? '<p class="note">As with DUPR, a doubles score can\'t show which partner carried the team, so both partners get the same PAE for a game. Rotating partners is what separates individual players.</p>' : ''}
@@ -664,9 +691,8 @@ Player score   sum of PAE over every game played</pre>
 
   function renderHistory() {
     const scoped = scopedGames();
-    const numbers = new Map(scoped.map((g, i) => [g.id, i + 1]));
-    const who = state.ui.historyPlayer;
     const players = state.players.filter((p) => scoped.some((g) => g.sides.A.players.includes(p.id) || g.sides.B.players.includes(p.id)));
+    const who = players.some((p) => p.id === state.ui.historyPlayer) ? state.ui.historyPlayer : 'all';
     const playerSelect = `<select data-field="history-player" aria-label="Filter by player">
       <option value="all">All players</option>
       ${players.map((p) => `<option value="${esc(p.id)}"${p.id === who ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
@@ -676,7 +702,6 @@ Player score   sum of PAE over every game played</pre>
       .filter((g) => who === 'all' || g.sides.A.players.includes(who) || g.sides.B.players.includes(who))
       .reverse();
     if (!scoped.length) return head + emptyForFormat('No games to show', 'Saved games will be listed here, newest first.');
-    if (!list.length) return head + emptyCard('No games to show', 'No games match this filter.');
 
     const showDate = scopeId() === 'all';
     const cards = list
@@ -691,11 +716,11 @@ Player score   sum of PAE over every game played</pre>
           return `<div class="line ${won ? 'won' : 'lost'}">
             <div class="who">${g.format === 'doubles' ? `<span class="${side === 'A' ? 'a-text' : 'b-text'}">${side}</span> ` : ''}${esc(PAE.joinNames(s.players.map(nameOf)))} <span class="muted">(${fmt(s.rating, 2)})</span></div>
             <div class="score">${s.points}</div>
-            <div class="pae">expected ${fmt(s.expected, 1)} · PAE <b class="${cls(s.pae)}">${signed(s.pae, 2)}</b></div>
+            <div class="pae">expected ${fmt(s.expected, 1)} · PAE <b class="${cls(s.pae)}">${signed(s.pae, 2)}</b>${a.weight !== 1 ? ' (scaled to 11)' : ''}</div>
           </div>`;
         };
         return `<section class="card game">
-          <div class="meta"><span>Game ${numbers.get(g.id)} · ${g.format === 'singles' ? 'Singles' : 'Doubles'} to ${g.target}${g.winByTwo === false ? ', win by 1' : ''}</span><span>${date}${time}</span></div>
+          <div class="meta"><span>Game ${gameNumber(g.id)} · ${g.format === 'singles' ? 'Singles' : 'Doubles'} to ${g.target}${g.winByTwo === false ? ', win by 1' : ''}</span><span>${date}${time}</span></div>
           ${line('A')}${line('B')}
           <div class="actions">
             <button class="btn small" data-act="edit-game" data-id="${esc(g.id)}">Edit</button>
@@ -749,6 +774,8 @@ Player score   sum of PAE over every game played</pre>
         <p class="hint" style="margin-bottom:0">Ratings run from 2.000 to 8.000. DUPR rates singles and doubles separately. Leave doubles blank to use the singles rating for doubles games too.</p>
       </section>
 
+      ${state.players.length >= 2 && !state.games.length ? '<button class="btn primary big" data-act="tab" data-tab="play" style="margin-bottom:12px">Record a game</button>' : ''}
+
       <section class="card">
         <div class="row between" style="margin-bottom:6px"><h2 style="margin:0">Your players</h2><span class="muted" style="font-size:.85rem">${plural(state.players.length, 'player')}</span></div>
         ${state.players.length ? `<div class="player-head"><span>Name</span><span>Singles</span><span></span></div>${playerRows}` : '<p class="hint">No players yet. Add your first one above.</p>'}
@@ -756,10 +783,16 @@ Player score   sum of PAE over every game played</pre>
       </section>`;
   }
 
+  /** One concrete sentence showing what the current setting expects. */
+  function strengthExample() {
+    const [win, lose] = PAE.predictedScore(PAE.expectedShare(4, 3.5, state.settings.scale), 11);
+    const n = String(Math.round(lose * 2) / 2);
+    return `<b>Example:</b> a 4.0 player meets a 3.5 player. The app expects about <b>${win}–${n}</b>. If the 3.5 player loses but scores more than ${n}, they get a plus. If they score fewer, they get a minus.`;
+  }
+
   function renderSettings() {
     const cur = currentSession();
     const curGames = cur ? state.games.filter((g) => g.sessionId === cur.id).length : 0;
-    const cal = PAE.calibration(state.settings.scale, 11);
     const last = state.backup.lastExportAt ? new Date(state.backup.lastExportAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
     const persistText = {
       persistent: "Storage is protected: Chrome won't clear it on its own when the phone is low on space.",
@@ -787,18 +820,20 @@ Player score   sum of PAE over every game played</pre>
       <section class="card stack">
         <h2>Scoring</h2>
 
-        <label class="field">Rating scale: how much a DUPR gap counts
-          <input type="number" step="0.1" min="0.25" max="5" inputmode="decimal" value="${state.settings.scale}" data-field="scale">
-        </label>
-        <p class="calib">Lower = ratings count for more. Higher = ratings count for less. Default is ${PAE.DEFAULT_SCALE}.</p>
-        <table class="plain">
-          <thead><tr><th>DUPR gap</th><th>Predicted game to 11<br>at ${state.settings.scale}</th></tr></thead>
-          <tbody>${cal.map((c) => `<tr><td>${c.gap.toFixed(2)}</td><td>11–${fmt(c.score[1], 1)}</td></tr>`).join('')}</tbody>
-        </table>
+        <p style="margin:0"><b>How much should DUPR ratings matter?</b></p>
+        <p class="calib" style="margin-top:0">Before judging a game, the app uses ratings to guess the score. You get credit for doing better than the guess.</p>
+        ${seg('strength', [[1, 'A lot'], [1.5, 'Normal'], [2.5, 'A little']], state.settings.scale, 'How much ratings matter')}
+        <p class="example">${strengthExample()}</p>
         <details class="why-default">
-          <summary>Why is the default ${PAE.DEFAULT_SCALE}?</summary>
-          <p>It comes from a rule of thumb in DUPR's FAQ: a 0.5 rating gap often means a score of about 11–5. A scale of about 1.46 gives exactly that, and it is rounded to 1.5, which predicts 11–5.1.</p>
-          <p>It is only an estimate. DUPR doesn't publish its formula, and the app hasn't been tested against real match results. Keep the default unless your group's scores are consistently closer (raise it) or more lopsided (lower it) than predicted.</p>
+          <summary>Why is “Normal” the default?</summary>
+          <p>DUPR's FAQ gives a rule of thumb: when ratings differ by 0.5, the score is often about 11–5. “Normal” matches that.</p>
+          <p>It is only an estimate, because DUPR doesn't publish its formula. If your group's games are usually closer than the app guesses, choose “A little”. If they are usually more one-sided, choose “A lot”.</p>
+        </details>
+        <details class="why-default">
+          <summary>Fine-tune (advanced)</summary>
+          <label class="field">Rating scale. Normal is ${PAE.DEFAULT_SCALE}; a smaller number makes ratings matter more.
+            <input type="number" step="0.1" min="0.25" max="5" inputmode="decimal" value="${state.settings.scale}" data-field="scale">
+          </label>
         </details>
 
         <label class="field">Rank players by
@@ -813,7 +848,7 @@ Player score   sum of PAE over every game played</pre>
 
         <button class="btn" data-act="reset-scoring"${
           state.settings.scale === PAE.DEFAULT_SCALE && state.settings.rankBy === 'total' ? ' disabled' : ''}>Reset to default</button>
-        <p class="calib">Changes here re-score all saved games. Round robin results aren't affected.</p>
+        <p class="calib">Changes here re-score all saved games. Round robin results aren't affected. Games to 15 or 21 count the same as games to 11.</p>
       </section>
 
       <section class="card stack">
@@ -1057,6 +1092,8 @@ Player score   sum of PAE over every game played</pre>
             d.A = d.A.slice(0, 1);
             d.B = d.B.slice(0, 1);
           }
+        } else if (el.dataset.name === 'strength') {
+          state.settings.scale = Number(el.dataset.value);
         } else if (el.dataset.name === 'target') {
           d.target = Number(el.dataset.value);
         } else if (el.dataset.name === 'viewFormat') {
@@ -1074,12 +1111,22 @@ Player score   sum of PAE over every game played</pre>
         save();
         return updatePlayDynamic();
       }
+      case 'rematch': {
+        const m = state.ui.lastMatch;
+        state.ui.draft = { ...defaultDraft(m.format, m.target, m.winByTwo), A: [...m.A], B: [...m.B] };
+        save();
+        return render();
+      }
+      case 'set-target':
+        d[el.dataset.side] = d.target;
+        $('#' + el.dataset.side).value = d.target;
+        save();
+        return updatePlayDynamic();
       case 'save-game':
         return saveGame();
       case 'cancel-edit':
         state.ui.draft = defaultDraft(d.format, d.target, d.winByTwo);
-        save();
-        return render();
+        return setTab('history');
       case 'sort': {
         const key = el.dataset.key;
         const s = state.ui.sort;
@@ -1095,19 +1142,33 @@ Player score   sum of PAE over every game played</pre>
         if (detail) detail.scrollIntoView({ block: 'start' });
         return;
       }
+      case 'show-all':
+        state.ui.scope = 'all';
+        save();
+        return render();
       case 'show-history':
         state.ui.historyPlayer = el.dataset.id;
         return setTab('history');
       case 'edit-game':
         return editGame(el.dataset.id);
-      case 'delete-game':
+      case 'delete-game': {
         if (!confirmTap(el, 'game:' + el.dataset.id)) return;
+        const removed = gameById(el.dataset.id);
         state.games = state.games.filter((g) => g.id !== el.dataset.id);
         if (d.editingId === el.dataset.id) state.ui.draft = defaultDraft(d.format, d.target, d.winByTwo);
         state.backup.changesSinceExport += 1;
         save();
         render();
-        return toast('Game deleted.');
+        return toast('Game deleted.', {
+          label: 'Undo',
+          run: () => {
+            state.games.push(removed);
+            state.backup.changesSinceExport += 1;
+            save();
+            render();
+          },
+        });
+      }
       case 'delete-player': {
         if (!confirmTap(el, 'player:' + el.dataset.id)) return;
         const name = nameOf(el.dataset.id);
@@ -1141,13 +1202,22 @@ Player score   sum of PAE over every game played</pre>
         return requestPersistence(true).then(render);
       case 'load-demo':
         return loadDemo();
-      case 'erase-all':
+      case 'erase-all': {
         if (!confirmTap(el, 'erase')) return;
+        const before = state;
         state = defaultState();
         state.ui.tab = 'settings';
         save();
         render();
-        return toast('All data erased.');
+        return toast('All data erased.', {
+          label: 'Undo',
+          run: () => {
+            state = before;
+            save();
+            render();
+          },
+        });
+      }
       default:
     }
   });
