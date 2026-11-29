@@ -351,3 +351,10 @@ body:not(.cloud-unlocked) #view, body:not(.cloud-unlocked) .tabbar, body:not(.cl
 body.cloud-unlocked .cloud-gate { display:none; }
 .cloud-tools { max-width:640px; margin:8px auto; padding:4px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:0.8rem; }
 .cloud-tools[hidden] { display:none; }
+
+/* Viewer role: keep read-only tabs and analytics visible. */
+body.cloud-viewer .tabbar button[data-tab="play"] { display: none; }
+body.cloud-viewer #cloud-import-button { display: none !important; }
+body.cloud-viewer #view [data-act="save-game"],
+body.cloud-viewer #view [data-act="edit-game"],
+body.cloud-viewer #view [data-act="delete-game"] { display: none !important; }

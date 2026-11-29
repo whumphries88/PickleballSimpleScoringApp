@@ -163,6 +163,7 @@
 
   // The bridge is enabled only after an approved member has loaded the cloud snapshot.
   // UI drafts and backups stay device-local; shared records are persisted individually.
+  let readOnly = false;
   let cloudReady = false;
   let cloudSnapshot = null;
   let cloudSaving = Promise.resolve();
@@ -170,7 +171,7 @@
   const snapshotShared = () => JSON.parse(JSON.stringify(sharedData()));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const syncCloud = () => {
-    if (!cloudReady) return;
+    if (!cloudReady || readOnly) return;
     const next = snapshotShared();
     const previous = cloudSnapshot;
     if (same(previous, next)) return;
@@ -184,6 +185,7 @@
     });
   };
   window.PickleAppBridge = {
+    setReadOnly(value) { readOnly = !!value; render(); },
     validate: normalize,
     localBackup: () => JSON.parse(localStorage.getItem(STORE_KEY) || 'null'),
     applyCloud(data) {
@@ -1136,6 +1138,11 @@ Player score   sum of PAE over every game played</pre>
       : 'Rating-weighted pickleball scoring';
     $('#banner').innerHTML = renderBanner();
     $('#view').innerHTML = views[tab]();
+    if (readOnly) {
+      // Remove editing controls, including player fields and game actions.
+      $('#view').querySelectorAll('[data-act="edit-game"], [data-act="delete-game"], [data-act="delete-player"], [data-act="new-session"], [data-act="erase-all"], [data-act="reset-scoring"], [data-act="import-confirm"], [data-act="load-demo"], [data-act="save-game"], [data-act="set-winner"], [data-act="clear-score"], [data-act="scale-step"], [data-act="pick"], [data-act="step"], [data-act="rematch"], [data-act="import-cancel"], [data-act="seg"][data-name="strength"], [data-act="seg"][data-name="target"], [data-act="record-game"], form[data-form="add-player"]').forEach(el => el.remove());
+      $('#view').querySelectorAll('[data-field="player-name"], [data-field="player-dupr"], [data-field="player-dupr-doubles"], [data-field="player-active"], [data-field="scale"], [data-field="rank-by"], [data-field="score"], [data-field="win-by-two"]').forEach(el => { el.disabled = true; });
+    }
     if (tab === 'play') updatePlayDynamic();
   }
 
@@ -1153,6 +1160,7 @@ Player score   sum of PAE over every game played</pre>
     const el = e.target.closest('[data-act]') || e.target.closest('.tabbar [data-tab]');
     if (!el) return;
     const act = el.dataset.act || 'tab';
+    if (readOnly && !['tab', 'sort', 'select-player', 'show-all', 'show-history', 'export', 'share'].includes(act)) return;
     const d = draft();
     switch (act) {
       case 'tab':
@@ -1320,6 +1328,7 @@ Player score   sum of PAE over every game played</pre>
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (readOnly) return;
     if (el.dataset.field !== 'score') return;
     const key = el.dataset.side;
     const v = el.value.trim();
@@ -1335,6 +1344,7 @@ Player score   sum of PAE over every game played</pre>
   document.addEventListener('change', (e) => {
     const el = e.target;
     const field = el.dataset.field;
+    if (readOnly && !['scope', 'history-player'].includes(field)) return;
     if (!field) return;
     const p = el.dataset.id && playerById(el.dataset.id);
     switch (field) {
@@ -1402,6 +1412,7 @@ Player score   sum of PAE over every game played</pre>
   });
 
   document.addEventListener('submit', (e) => {
+    if (readOnly && e.target.dataset.form === 'add-player') { e.preventDefault(); return; }
     if (e.target.dataset.form === 'add-player') {
       e.preventDefault();
       addPlayer(e.target);

@@ -8,14 +8,16 @@ service cloud.firestore {
     function role(groupId) {
       return member(groupId) ? get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role : null;
     }
+    function reader(groupId) { return role(groupId) in ['admin', 'editor', 'viewer']; }
     function editor(groupId) { return role(groupId) in ['admin', 'editor']; }
     function admin(groupId) { return role(groupId) == 'admin'; }
     match /groups/{groupId}/members/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || admin(groupId));
-      allow create, update, delete: if admin(groupId) && request.resource.data.keys().hasOnly(['role', 'email', 'name']) && request.resource.data.role in ['admin', 'editor'];
+      allow create, update: if admin(groupId) && request.resource.data.keys().hasOnly(['role', 'email', 'name']) && request.resource.data.role in ['admin', 'editor', 'viewer'];
+      allow delete: if admin(groupId);
     }
     match /groups/{groupId}/players/{id} {
-      allow read: if editor(groupId);
+      allow read: if reader(groupId);
       allow create, update: if editor(groupId) && request.resource.data.id == id
         && request.resource.data.keys().hasOnly(['id','name','dupr','duprDoubles','active'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 40
@@ -23,14 +25,14 @@ service cloud.firestore {
       allow delete: if editor(groupId);
     }
     match /groups/{groupId}/sessions/{id} {
-      allow read: if editor(groupId);
+      allow read: if reader(groupId);
       allow create, update: if editor(groupId) && request.resource.data.id == id
         && request.resource.data.keys().hasOnly(['id','date','notes'])
         && request.resource.data.date is string;
       allow delete: if editor(groupId);
     }
     match /groups/{groupId}/games/{id} {
-      allow read: if editor(groupId);
+      allow read: if reader(groupId);
       allow create, update: if editor(groupId) && request.resource.data.id == id
         && request.resource.data.keys().hasOnly(['id','sessionId','format','target','winByTwo','at','sides'])
         && request.resource.data.format in ['singles','doubles']
@@ -39,7 +41,7 @@ service cloud.firestore {
       allow delete: if editor(groupId);
     }
     match /groups/{groupId}/settings/shared {
-      allow read: if editor(groupId);
+      allow read: if reader(groupId);
       allow create, update: if editor(groupId)
         && request.resource.data.keys().hasOnly(['scale','rankBy'])
         && request.resource.data.scale is number
