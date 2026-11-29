@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickle PAE: getting it onto your Pixel 9</title>
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f6f1; --surface: #fff; --surface-2: #eaf0e7; --text: #14201a; --muted: #56665c;
+    --line: #d6e0d3; --brand: #15803d; --brand-soft: #dcf3e3; --top: #14532d;
+    --warn: #a16207; --warn-soft: #fdf3c7; --code: #0f1a14; --code-text: #d9f2e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1511; --surface: #16211b; --surface-2: #1f2c25; --text: #e8f0ea; --muted: #9fb2a6;
+      --line: #2b3b32; --brand: #4ade80; --brand-soft: #143322; --top: #0f2a1b;
+      --warn: #facc15; --warn-soft: #3a3110; --code: #08100c; --code-text: #c8ecd4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--top); color: #f1fbe9; padding: 28px 20px 24px; }
+  header .inner, main { max-width: 760px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 1.6rem; line-height: 1.25; }
+  header p { margin: 0; opacity: .85; }
+  main { padding: 20px 16px 60px; }
+  h2 { font-size: 1.15rem; margin: 0; }
+  a { color: var(--brand); }
+  code { font: .9em ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  kbd { font: .85em ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--surface); }
+  .menu { font-weight: 650; white-space: nowrap; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 0 0 14px; }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .settings label { display: grid; gap: 4px; font-size: .85rem; font-weight: 650; color: var(--muted); }
+  .settings input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; min-height: 44px; }
+  .site-url { margin: 12px 0 0; font-size: .95rem; }
+  .site-url b { overflow-wrap: anywhere; }
+
+  .progress { display: flex; align-items: center; gap: 10px; margin: 18px 0 14px; font-size: .9rem; color: var(--muted); }
+  .bar { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--brand); transition: width .25s; }
+
+  .step { position: relative; }
+  .step-head { display: flex; gap: 12px; align-items: flex-start; }
+  .num { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-weight: 800; display: grid; place-items: center; }
+  .step.done .num { background: var(--brand); color: var(--surface); }
+  .step-head .titles { flex: 1; }
+  .step-head .meta { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+  .done-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: .85rem; color: var(--muted); cursor: pointer; white-space: nowrap; min-height: 34px; }
+  .done-toggle input { width: 18px; height: 18px; accent-color: var(--brand); }
+  .step-body { margin-left: 46px; }
+  .step.done .step-body { opacity: .6; }
+  .step-body ol, .step-body ul { padding-left: 1.25em; margin: 10px 0; }
+  .step-body li + li { margin-top: 6px; }
+  .step-body p { margin: 10px 0; }
+
+  pre { position: relative; background: var(--code); color: var(--code-text); border-radius: 10px; padding: 12px 14px; margin: 10px 0; overflow-x: auto; font: .88rem/1.6 ui-monospace, "Cascadia Code", Consolas, monospace; }
+  pre code { background: none; padding: 0; font: inherit; color: inherit; border-radius: 0; }
+  pre .c { color: #7fa58c; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 600 .78rem system-ui, sans-serif; color: var(--code-text); background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .18); border-radius: 7px; padding: 4px 9px; cursor: pointer; }
+  .copy:hover { background: rgb(255 255 255 / .16); }
+
+  .tabs { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; margin: 6px 0 2px; flex-wrap: wrap; }
+  .tabs button { font: 600 .9rem system-ui, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+  [role="tabpanel"][hidden] { display: none; }
+
+  .tip, .warn { border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: .93rem; }
+  .tip { background: var(--brand-soft); }
+  .warn { background: var(--warn-soft); border-left: 4px solid var(--warn); }
+
+  .phone { display: flex; gap: 14px; flex-wrap: wrap; margin: 12px 0; }
+  .screen { width: 170px; border: 2px solid var(--line); border-radius: 22px; padding: 10px 8px 14px; background: var(--bg); font-size: .72rem; }
+  .screen .cap { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 8px; }
+  .screen .urlbar { display: flex; gap: 4px; align-items: center; background: var(--surface-2); border-radius: 99px; padding: 4px 8px; }
+  .screen .urlbar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .screen .dots { font-weight: 900; letter-spacing: -1px; }
+  .screen .menu-list { margin: 6px 0 0 auto; width: 78%; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 0; box-shadow: 0 4px 10px rgb(0 0 0 / .12); }
+  .screen .menu-list div { padding: 4px 8px; }
+  .screen .menu-list .hl { background: var(--brand-soft); font-weight: 700; }
+  .screen .dialog { margin-top: 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; box-shadow: 0 4px 10px rgb(0 0 0 / .15); }
+  .screen .dialog .row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .screen .dialog img { width: 22px; height: 22px; border-radius: 5px; }
+  .screen .dialog .btns { display: flex; justify-content: flex-end; gap: 10px; font-weight: 700; color: var(--brand); }
+  .screen .home { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 4px; margin-top: 18px; text-align: center; }
+  .screen .home i { display: block; width: 30px; height: 30px; margin: 0 auto 3px; border-radius: 50%; background: var(--surface-2); }
+  .screen .home img { width: 30px; height: 30px; border-radius: 50%; display: block; margin: 0 auto 3px; }
+  .screen .home b { font-weight: 700; color: var(--brand); }
+
+  details.trouble { border-top: 1px solid var(--line); padding: 10px 0; }
+  details.trouble:first-of-type { border-top: 0; }
+  details.trouble summary { cursor: pointer; font-weight: 650; }
+  details.trouble p, details.trouble ul { margin: 8px 0 4px; }
+  footer { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 24px; }
+  @media (max-width: 560px) { .settings { grid-template-columns: 1fr; } .step-body { margin-left: 0; } }
+  @media print { .copy, .done-toggle, .progress, .tabs { display: none; } [role="tabpanel"][hidden] { display: block; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="inner">
+    <h1>Getting Pickle PAE onto your Pixel 9</h1>
+    <p>From the project folder on your PC to an app icon on your phone in about 15 minutes. No Android Studio, no APK.</p>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2 style="margin-bottom:10px">Your details</h2>
+    <p style="margin:0 0 12px;color:var(--muted);font-size:.93rem">Type these in and every command and link on this page fills itself in. Nothing leaves this page.</p>
+    <div class="settings">
+      <label>GitHub username <input id="user" autocomplete="off" spellcheck="false" placeholder="your-username"></label>
+      <label>Repository name <input id="repo" autocomplete="off" spellcheck="false" placeholder="pickle-pae"></label>
+    </div>
+    <p class="site-url">Your app's address will be: <b data-fill="site"></b></p>
+  </section>
+
+  <div class="progress"><span id="progress-text">0 of 6 steps done</span><div class="bar"><span id="progress-bar"></span></div></div>
+
+  <!-- STEP 1 -->
+  <section class="card step" data-step="1">
+    <div class="step-head">
+      <div class="num">1</div>
+      <div class="titles"><h2>Check the app on your PC first (optional)</h2><div class="meta">2 minutes · catches problems before you publish</div></div>
+      <label class="done-toggle"><input type="checkbox"> Done</label>
+    </div>
+    <div class="step-body">
+      <p>In VS Code, open a terminal (<kbd>Ctrl</kbd>+<kbd>`</kbd>) in the project folder and start a local web server:</p>
+<pre><code>python -m http.server 8000</code></pre>
+      <ol>
+        <li>Open <a href="http://localhost:8000" target="_blank" rel="noopener">http://localhost:8000</a> in Chrome.</li>
+        <li>Go to <span class="menu">Setup → Load example games</span> to check it works. Carol should win the standings.</li>
+        <li>Press <kbd>F12</kbd>, then <span class="menu">Application → Manifest</span>. There should be no red errors under "Installability".</li>
+        <li>Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>. Afterwards, use <span class="menu">Setup → Erase all data</span> in that browser if you like. Your phone has its own separate data.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="card step" data-step="2">
+    <div class="step-head">
+      <div class="num">2</div>
+      <div class="titles"><h2>Put the code on GitHub</h2><div class="meta">5 minutes · needs a free GitHub account</div></div>
+      <label class="done-toggle"><input type="checkbox"> Done</label>
+    </div>
+    <div class="step-body">
+      <p>Pick whichever route you prefer:</p>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" aria-controls="t-vscode" id="b-vscode">VS Code buttons (easiest)</button>
+        <button role="tab" aria-selected="false" aria-controls="t-cli" id="b-cli">Terminal commands</button>
+      </div>
+
+      <div role="tabpanel" id="t-vscode" aria-labelledby="b-vscode">
+        <ol>
+          <li>Click the <b>Source Control</b> icon in the left sidebar (the branching icon), or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>.</li>
+          <li>Click <b>Publish to GitHub</b>. If VS Code asks, sign in to GitHub in the browser window it opens.</li>
+          <li>At the top of the window, change the suggested name to <code data-fill="repo"></code> and choose <b>Publish to GitHub <u>public</u> repository</b>.</li>
+          <li>When it asks which files to include, keep them all ticked and click <b>OK</b>.</li>
+          <li>A pop-up says it published successfully. Click <b>Open on GitHub</b> to see your files.</li>
+        </ol>
+      </div>
+
+      <div role="tabpanel" id="t-cli" aria-labelledby="b-cli" hidden>
+        <ol>
+          <li>On <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a>, create a repository named <code data-fill="repo"></code>, set it to <b>Public</b>, and leave "Add a README" <b>unticked</b>. The project already has one.</li>
+          <li>In the VS Code terminal, run:</li>
+        </ol>
+<pre><code><span class="c"># from C:\Users\ThinkPad\DEV\PickleballSimpleScoringApp</span>
+git init -b main
+git add .
+git commit -m "First version of Pickle PAE"
+git remote add origin <span data-fill="git"></span>
+git push -u origin main</code></pre>
+        <p>On the first push, a browser window asks you to sign in to GitHub. Approve it and the push carries on.</p>
+      </div>
+
+      <div class="warn"><b>The repository must be public.</b> GitHub Pages is free only for public repos. Your <em>scores</em> are never uploaded. They stay on the phone. Only the app's code is public.</div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="card step" data-step="3">
+    <div class="step-head">
+      <div class="num">3</div>
+      <div class="titles"><h2>Turn on GitHub Pages</h2><div class="meta">2 minutes, plus 1–2 minutes for GitHub to publish</div></div>
+      <label class="done-toggle"><input type="checkbox"> Done</label>
+    </div>
+    <div class="step-body">
+      <ol>
+        <li>Open your repo's Pages settings: <a data-fill-href="pages" target="_blank" rel="noopener"><span data-fill="pages"></span></a></li>
+        <li>Under <b>Build and deployment → Source</b>, choose <b>Deploy from a branch</b>.</li>
+        <li>Under <b>Branch</b>, pick <code>main</code> and <code>/ (root)</code>, then click <b>Save</b>.</li>
+        <li>Wait a minute or two, then refresh the page. A banner appears: <i>"Your site is live at …"</i></li>
+        <li>Open <a data-fill-href="site" target="_blank" rel="noopener"><span data-fill="site"></span></a> on your PC to confirm the app loads.</li>
+      </ol>
+      <div class="tip">Want to watch it publish? The repo's <b>Actions</b> tab shows a run called "pages build and deployment". It's done when it turns green.</div>
+    </div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="card step" data-step="4">
+    <div class="step-head">
+      <div class="num">4</div>
+      <div class="titles"><h2>Install it on the Pixel 9</h2><div class="meta">2 minutes · on the phone, in Chrome</div></div>
+      <label class="done-toggle"><input type="checkbox"> Done</label>
+    </div>
+    <div class="step-body">
+      <ol>
+        <li>On the Pixel, open <b>Chrome</b> and go to <b data-fill="site"></b><br>
+          <span style="color:var(--muted);font-size:.9rem">Shortcut: email or message the link to yourself, or scan a QR code of it from your PC. In Chrome on the PC, right-click the page → <b>Share → QR code</b>.</span></li>
+        <li>Wait for the app to finish loading once. This also saves it for offline use.</li>
+        <li>Tap the <b>⋮</b> menu. It's top-right, or bottom-right if you moved Chrome's address bar to the bottom.</li>
+        <li>Tap <b>Add to home screen</b>, then <b>Install</b>. Newer Chrome versions may show <b>Install app</b> directly in the menu.</li>
+        <li>Confirm with <b>Install</b>. Chrome may also show its own "Install app" pop-up at the bottom of the screen, which does the same thing.</li>
+      </ol>
+
+      <div class="phone" aria-hidden="true">
+        <div class="screen">
+          <div class="urlbar"><span data-fill="host"></span><span class="dots">⋮</span></div>
+          <div class="menu-list"><div>New tab</div><div>History</div><div>Share…</div><div class="hl">Add to home screen</div><div>Settings</div></div>
+          <div class="cap">1. Tap ⋮ → Add to home screen</div>
+        </div>
+        <div class="screen">
+          <div class="dialog">
+            <div class="row"><img src="icons/icon-192.png" alt=""><b>Install app</b></div>
+            <div style="margin-bottom:10px">Pickle PAE<br><span style="color:var(--muted)" data-fill="host"></span></div>
+            <div class="btns"><span style="color:var(--muted)">Cancel</span><span>Install</span></div>
+          </div>
+          <div class="cap" style="margin-top:44px">2. Tap Install</div>
+        </div>
+        <div class="screen">
+          <div class="home">
+            <div><i></i>Phone</div><div><i></i>Photos</div><div><i></i>Chrome</div><div><i></i>Maps</div>
+            <div><img src="icons/icon-192.png" alt=""><b>Pickle PAE</b></div><div><i></i>Gmail</div><div><i></i>Clock</div><div><i></i>Files</div>
+          </div>
+          <div class="cap" style="margin-top:22px">3. Launch from the new icon</div>
+        </div>
+      </div>
+
+      <p>The icon appears on your home screen and in the app drawer. When opened, it runs full-screen with no address bar, like a normal app.</p>
+      <div class="tip">You don't need to enable "Install unknown apps", Developer options or USB debugging. Chrome builds and installs the app itself, so Android's new rules for sideloaded APKs don't apply.</div>
+    </div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section class="card step" data-step="5">
+    <div class="step-head">
+      <div class="num">5</div>
+      <div class="titles"><h2>First run on the phone</h2><div class="meta">5 minutes</div></div>
+      <label class="done-toggle"><input type="checkbox"> Done</label>
+    </div>
+    <div class="step-body">
+      <ol>
+        <li>Open <b>Pickle PAE</b> from the home screen.</li>
+        <li>Go to <span class="menu">Setup</span> and add each player's name and DUPR rating.</li>
+        <li><b>Optional test:</b> turn on Airplane mode and reopen the app. It should still work. Turn Airplane mode off again.</li>
+        <li>Go to the <span class="menu">Backup</span> section in Setup and check the storage message. Once the app is installed, it should say storage is <i>protected</i>.</li>
+      </ol>
+      <div class="warn"><b>Your scores live only on this phone, inside Chrome.</b> Clearing Chrome's browsing data for this site deletes them. After each session, tap <span class="menu">Setup → Download backup</span>, or <span class="menu">Share backup…</span> to save it to Google Drive or email it to yourself. To restore, use <span class="menu">Import backup</span>.</div>
+    </div>
+  </section>
+
+  <!-- STEP 6 -->
+  <section class="card step" data-step="6">
+    <div class="step-head">
+      <div class="num">6</div>
+      <div class="titles"><h2>Updating the app later</h2><div class="meta">Whenever you change the code</div></div>
+      <label class="done-toggle"><input type="checkbox"> Done</label>
+    </div>
+    <div class="step-body">
+      <ol>
+        <li>Make your changes in VS Code.</li>
+        <li>Open <code>sw.js</code> and bump the version, e.g. <code>const VERSION = 'v1';</code> → <code>'v2'</code>. <b>Don't skip this.</b> It tells phones there's something new.</li>
+        <li>Commit and push. In VS Code, use Source Control → type a message → <b>Commit</b> → <b>Sync Changes</b>. Or run:</li>
+      </ol>
+<pre><code>git add .
+git commit -m "Describe the change"
+git push</code></pre>
+      <ol start="4">
+        <li>Wait 1–2 minutes for GitHub Pages to republish.</li>
+        <li>Open the app on the phone. It downloads the update in the background and shows <i>"A new version is ready"</i>. Tap <b>Reload</b>. If you don't see it, close the app fully and open it again.</li>
+      </ol>
+      <p style="color:var(--muted);font-size:.93rem">Your players and games aren't affected by updates. Only the app's code changes.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-bottom:6px">Troubleshooting</h2>
+
+    <details class="trouble">
+      <summary>The address shows "404 – There isn't a GitHub Pages site here"</summary>
+      <ul>
+        <li>Wait a few more minutes. The first publish can take up to 10.</li>
+        <li>Check <span class="menu">Settings → Pages</span> shows branch <code>main</code> and folder <code>/ (root)</code>.</li>
+        <li>Check that <code>index.html</code> is in the top level of the repo, not inside a subfolder.</li>
+        <li>The repo name in the address is case-sensitive, and the address should end with a <code>/</code>.</li>
+      </ul>
+    </details>
+
+    <details class="trouble">
+      <summary>Chrome only offers "Create shortcut", not "Install"</summary>
+      <ul>
+        <li>Make sure you're on the <code>https://…github.io</code> address. A local or <code>http://</code> address can't be installed.</li>
+        <li>Reload the page once, wait a few seconds, then open the menu again.</li>
+        <li>On your PC, open the same address, press <kbd>F12</kbd> → <span class="menu">Application → Manifest</span>, and look for errors. Check that the <code>icons</code> folder was uploaded too.</li>
+      </ul>
+    </details>
+
+    <details class="trouble">
+      <summary>The phone still shows the old version after I pushed changes</summary>
+      <ul>
+        <li>Did you bump <code>VERSION</code> in <code>sw.js</code>? Without that, the app can keep its saved copy.</li>
+        <li>Close the app from the recent-apps screen and open it twice. The first launch downloads the update and the second shows it.</li>
+      </ul>
+    </details>
+
+    <details class="trouble">
+      <summary>"git push" fails or asks for a password</summary>
+      <ul>
+        <li>GitHub no longer accepts your account password on the command line. Let the browser sign-in window (Git Credential Manager) handle it, or use the VS Code <b>Publish to GitHub</b> button instead.</li>
+        <li>"remote origin already exists": run <code>git remote set-url origin <span data-fill="git"></span></code> and push again.</li>
+        <li>"rejected … fetch first": you probably ticked "Add a README" when creating the repo. Run <code>git pull origin main --allow-unrelated-histories</code>, then <code>git push</code>.</li>
+      </ul>
+    </details>
+
+    <details class="trouble">
+      <summary>My players and games disappeared</summary>
+      <p>This usually means Chrome's site data was cleared, for example via <span class="menu">Settings → Privacy → Delete browsing data</span> with "Cookies and site data" ticked. Open <span class="menu">Setup → Import backup</span> and pick your latest backup file from Downloads or Drive.</p>
+    </details>
+
+    <details class="trouble">
+      <summary>How do I uninstall it?</summary>
+      <p>Long-press the icon → <b>Uninstall</b> (or <b>App info → Uninstall</b>). Download a backup first. The data may stay in Chrome, but that isn't guaranteed.</p>
+    </details>
+  </section>
+
+  <footer>Pickle PAE install guide · this page also works on the phone at <span data-fill="guide"></span></footer>
+</main>
+
+<script>
+(() => {
+  const KEY = 'pickle-pae-install-guide';
+  const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const user = document.getElementById('user');
+  const repo = document.getElementById('repo');
+  user.value = saved.user || '';
+  repo.value = saved.repo || '';
+  const done = new Set(saved.done || []);
+
+  const clean = (s) => s.trim().replace(/[^A-Za-z0-9._-]/g, '');
+  function values() {
+    const u = clean(user.value) || 'your-username';
+    const r = clean(repo.value) || 'pickle-pae';
+    const host = `${u.toLowerCase()}.github.io`;
+    // A repo named "<user>.github.io" is served at the root.
+    const site = r.toLowerCase() === host ? `https://${host}/` : `https://${host}/${r}/`;
+    return {
+      repo: r, host, site,
+      git: `https://github.com/${u}/${r}.git`,
+      pages: `https://github.com/${u}/${r}/settings/pages`,
+      guide: site + 'install-guide.html',
+    };
+  }
+  function fill() {
+    const v = values();
+    document.querySelectorAll('[data-fill]').forEach((el) => (el.textContent = v[el.dataset.fill]));
+    document.querySelectorAll('[data-fill-href]').forEach((el) => (el.href = v[el.dataset.fillHref]));
+    save();
+  }
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify({ user: user.value, repo: repo.value, done: [...done] }));
+  }
+  user.addEventListener('input', fill);
+  repo.addEventListener('input', fill);
+
+  // progress checkboxes
+  const steps = [...document.querySelectorAll('.step')];
+  function progress() {
+    steps.forEach((s) => s.classList.toggle('done', done.has(s.dataset.step)));
+    document.getElementById('progress-text').textContent = `${done.size} of ${steps.length} steps done`;
+    document.getElementById('progress-bar').style.width = (done.size / steps.length) * 100 + '%';
+  }
+  steps.forEach((s) => {
+    const box = s.querySelector('.done-toggle input');
+    box.checked = done.has(s.dataset.step);
+    box.addEventListener('change', () => {
+      box.checked ? done.add(s.dataset.step) : done.delete(s.dataset.step);
+      save();
+      progress();
+    });
+  });
+
+  // tabs
+  document.querySelectorAll('.tabs').forEach((list) => {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    tabs.forEach((t) => t.addEventListener('click', () => {
+      tabs.forEach((x) => {
+        x.setAttribute('aria-selected', String(x === t));
+        document.getElementById(x.getAttribute('aria-controls')).hidden = x !== t;
+      });
+    }));
+  });
+
+  // copy buttons on code blocks
+  document.querySelectorAll('pre').forEach((pre) => {
+    const btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.type = 'button';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', async () => {
+      const text = pre.querySelector('code').innerText.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n').trim();
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'Copied';
+      } catch (_) {
+        btn.textContent = 'Select & copy';
+      }
+      setTimeout(() => (btn.textContent = 'Copy'), 1500);
+    });
+    pre.appendChild(btn);
+  });
+
+  fill();
+  progress();
+})();
+</script>
+</body>
+</html>
