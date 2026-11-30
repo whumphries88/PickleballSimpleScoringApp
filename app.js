@@ -238,7 +238,10 @@
     if (!s) return 'No session yet';
     const [y, m, d] = s.date.split('-').map(Number);
     const label = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-    const sameDay = state.sessions.filter((x) => x.date === s.date);
+    // Empty sessions must not change the numbering of sessions with games.
+    const usedIds = new Set(state.games.map((g) => g.sessionId));
+    const sameDay = state.sessions.filter((x) => x.date === s.date && usedIds.has(x.id));
+    if (!usedIds.has(s.id)) return label;
     return sameDay.length > 1 ? `${label} (#${sameDay.indexOf(s) + 1})` : label;
   }
 
@@ -264,8 +267,16 @@
   function scopeId() {
     const s = state.ui.scope;
     if (s === 'all') return 'all';
-    if (s === 'current' || s === state.currentSessionId) return state.currentSessionId || 'all';
-    return sessionById(s) ? s : state.currentSessionId || 'all';
+    const usedIds = new Set(state.games.map((g) => g.sessionId));
+    // An empty current session is a valid draft for the next game, but must not
+    // displace the most recent played session in history/standings.
+    const fallback = state.games.length
+      ? state.games.slice().sort(byTime).at(-1).sessionId
+      : state.currentSessionId || 'all';
+    if (s === 'current' || s === state.currentSessionId) {
+      return usedIds.has(state.currentSessionId) ? state.currentSessionId : fallback;
+    }
+    return sessionById(s) && usedIds.has(s) ? s : fallback;
   }
 
   /** Games in the chosen session scope, any format. */
@@ -328,14 +339,15 @@
     // Hide empty historical sessions from the standings/history picker.
     // Keep the active session visible so a newly started session still works.
     const sessionsWithGames = new Set(state.games.map((game) => game.sessionId));
-    if (state.currentSessionId) opts.push(['current', `This session · ${sessionLabel(currentSession())}`]);
+    const activeHasGames = sessionsWithGames.has(state.currentSessionId);
+    if (activeHasGames) opts.push(['current', `This session · ${sessionLabel(currentSession())}`]);
     opts.push(['all', 'All games']);
     state.sessions
-      .filter((s) => s.id !== state.currentSessionId && sessionsWithGames.has(s.id))
+      .filter((s) => sessionsWithGames.has(s.id) && (!activeHasGames || s.id !== state.currentSessionId))
       .slice()
       .reverse()
       .forEach((s) => opts.push([s.id, sessionLabel(s)]));
-    const selected = id === 'all' ? 'all' : id === state.currentSessionId ? 'current' : id;
+    const selected = id === 'all' ? 'all' : activeHasGames && id === state.currentSessionId ? 'current' : id;
     return `<select data-field="scope" aria-label="Which games to include">${opts
       .map(([v, t]) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(t)}</option>`)
       .join('')}</select>`;
