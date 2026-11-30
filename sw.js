@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve it cache-first and refresh it in the background.
 // Bump VERSION whenever you deploy changes so phones pick up the new files.
-const VERSION = 'v22';
+const VERSION = 'v23';
 const CACHE = 'pickle-pae-' + VERSION;
 const ASSETS = [
   './',

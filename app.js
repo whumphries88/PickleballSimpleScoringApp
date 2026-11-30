@@ -902,6 +902,15 @@ Player score   sum of PAE over every game played</pre>
         <p style="margin:0">Current: <b>${esc(sessionLabel(cur))}</b>${cur ? ` · ${plural(curGames, 'game')}` : ''}</p>
         <button class="btn primary big" data-act="new-session">Start a new session</button>
         <p class="hint">A new session also starts automatically if you save a game more than 8 hours after the last one.</p>
+        ${state.sessions.filter(s => !state.games.some(g => g.sessionId === s.id)).length ? `
+          <h3>Empty sessions</h3>
+          <p class="hint">Remove sessions with no recorded games. Sessions containing games are protected.</p>
+          ${state.sessions.filter(s => !state.games.some(g => g.sessionId === s.id)).map(s => `
+            <div class="row" style="align-items:center;justify-content:space-between;gap:12px">
+              <span>${esc(sessionLabel(s))}</span>
+              <button class="btn small danger" data-act="delete-session" data-id="${esc(s.id)}">Delete session</button>
+            </div>`).join('')}
+        ` : ''}
       </section>
 
       <section class="card stack">
@@ -1154,7 +1163,7 @@ Player score   sum of PAE over every game played</pre>
     $('#view').innerHTML = views[tab]();
     if (readOnly) {
       // Remove editing controls, including player fields and game actions.
-      $('#view').querySelectorAll('[data-act="edit-game"], [data-act="delete-game"], [data-act="delete-player"], [data-act="new-session"], [data-act="erase-all"], [data-act="reset-scoring"], [data-act="import-confirm"], [data-act="load-demo"], [data-act="save-game"], [data-act="set-winner"], [data-act="clear-score"], [data-act="scale-step"], [data-act="pick"], [data-act="step"], [data-act="rematch"], [data-act="import-cancel"], [data-act="seg"][data-name="strength"], [data-act="seg"][data-name="target"], [data-act="record-game"], form[data-form="add-player"]').forEach(el => el.remove());
+      $('#view').querySelectorAll('[data-act="edit-game"], [data-act="delete-game"], [data-act="delete-player"], [data-act="new-session"], [data-act="delete-session"], [data-act="erase-all"], [data-act="reset-scoring"], [data-act="import-confirm"], [data-act="load-demo"], [data-act="save-game"], [data-act="set-winner"], [data-act="clear-score"], [data-act="scale-step"], [data-act="pick"], [data-act="step"], [data-act="rematch"], [data-act="import-cancel"], [data-act="seg"][data-name="strength"], [data-act="seg"][data-name="target"], [data-act="record-game"], form[data-form="add-player"]').forEach(el => el.remove());
       $('#view').querySelectorAll('[data-field="player-name"], [data-field="player-dupr"], [data-field="player-dupr-doubles"], [data-field="player-active"], [data-field="scale"], [data-field="rank-by"], [data-field="score"], [data-field="win-by-two"]').forEach(el => { el.disabled = true; });
     }
     if (tab === 'play') updatePlayDynamic();
@@ -1288,6 +1297,27 @@ Player score   sum of PAE over every game played</pre>
         save();
         render();
         return toast(`Deleted ${name}.`);
+      }
+      case 'delete-session': {
+        const id = el.dataset.id;
+        const session = sessionById(id);
+        if (!session) return;
+        // Never cascade-delete historical games or create dangling session references.
+        if (state.games.some(g => g.sessionId === id)) {
+          return toast('This session contains games. Delete or move its games first.');
+        }
+        if (!confirmTap(el, 'session:' + id)) return;
+        state.sessions = state.sessions.filter(s => s.id !== id);
+        if (state.currentSessionId === id) {
+          const used = new Set(state.games.map(g => g.sessionId));
+          state.currentSessionId = [...state.sessions].reverse().find(s => used.has(s.id))?.id
+            || state.sessions[state.sessions.length - 1]?.id || null;
+        }
+        if (state.ui.scope === id) state.ui.scope = 'current';
+        state.backup.changesSinceExport += 1;
+        save();
+        render();
+        return toast('Empty session deleted.');
       }
       case 'new-session':
         startSession();
