@@ -161,9 +161,51 @@
 
   let state = load();
 
+  // The bridge is enabled only after an approved member has loaded the cloud snapshot.
+  // UI drafts and backups stay device-local; shared records are persisted individually.
+  let readOnly = false;
+  let cloudReady = false;
+  let cloudSnapshot = null;
+  let cloudSaving = Promise.resolve();
+  const sharedData = () => ({ players: state.players, sessions: state.sessions, games: state.games, settings: state.settings });
+  const snapshotShared = () => JSON.parse(JSON.stringify(sharedData()));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const syncCloud = () => {
+    if (!cloudReady || readOnly) return;
+    const next = snapshotShared();
+    const previous = cloudSnapshot;
+    if (same(previous, next)) return;
+    cloudSnapshot = next;
+    cloudSaving = cloudSaving.then(() => window.PickleCloud.writeChanges(previous, next)).catch(err => {
+      cloudReady = false;
+      cloudSnapshot = null;
+      console.error('Cloud save failed', err);
+      toast('Cloud save failed. Editing paused; reload after checking connection.');
+      window.PickleCloud.lock('Sync failed — reload to retry');
+    });
+  };
+  window.PickleAppBridge = {
+    setReadOnly(value) { readOnly = !!value; render(); },
+    validate: normalize,
+    localBackup: () => JSON.parse(localStorage.getItem(STORE_KEY) || 'null'),
+    applyCloud(data) {
+      const ui = state.ui, backup = state.backup;
+      state = normalize({ ...data, ui, backup });
+      cloudSnapshot = snapshotShared();
+      cloudReady = true;
+      save();
+      render();
+    },
+    disableCloud() { cloudReady = false; cloudSnapshot = null; },
+    previewImport(data) { return normalize(data); },
+    whenIdle() { return cloudSaving; },
+    refresh() { render(); }
+  };
+
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      syncCloud();
     } catch (err) {
       console.error(err);
       toast("Couldn't save. The phone may be out of storage. Export a backup now.");
@@ -196,7 +238,10 @@
     if (!s) return 'No session yet';
     const [y, m, d] = s.date.split('-').map(Number);
     const label = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-    const sameDay = state.sessions.filter((x) => x.date === s.date);
+    // Empty sessions must not change the numbering of sessions with games.
+    const usedIds = new Set(state.games.map((g) => g.sessionId));
+    const sameDay = state.sessions.filter((x) => x.date === s.date && usedIds.has(x.id));
+    if (!usedIds.has(s.id)) return label;
     return sameDay.length > 1 ? `${label} (#${sameDay.indexOf(s) + 1})` : label;
   }
 
@@ -222,8 +267,16 @@
   function scopeId() {
     const s = state.ui.scope;
     if (s === 'all') return 'all';
-    if (s === 'current' || s === state.currentSessionId) return state.currentSessionId || 'all';
-    return sessionById(s) ? s : state.currentSessionId || 'all';
+    const usedIds = new Set(state.games.map((g) => g.sessionId));
+    // An empty current session is a valid draft for the next game, but must not
+    // displace the most recent played session in history/standings.
+    const fallback = state.games.length
+      ? state.games.slice().sort(byTime).at(-1).sessionId
+      : state.currentSessionId || 'all';
+    if (s === 'current' || s === state.currentSessionId) {
+      return usedIds.has(state.currentSessionId) ? state.currentSessionId : fallback;
+    }
+    return sessionById(s) && usedIds.has(s) ? s : fallback;
   }
 
   /** Games in the chosen session scope, any format. */
@@ -283,14 +336,18 @@
   function scopeSelect() {
     const id = scopeId();
     const opts = [];
-    if (state.currentSessionId) opts.push(['current', `This session · ${sessionLabel(currentSession())}`]);
+    // Hide empty historical sessions from the standings/history picker.
+    // Keep the active session visible so a newly started session still works.
+    const sessionsWithGames = new Set(state.games.map((game) => game.sessionId));
+    const activeHasGames = sessionsWithGames.has(state.currentSessionId);
+    if (activeHasGames) opts.push(['current', `This session · ${sessionLabel(currentSession())}`]);
     opts.push(['all', 'All games']);
     state.sessions
-      .filter((s) => s.id !== state.currentSessionId)
+      .filter((s) => sessionsWithGames.has(s.id) && (!activeHasGames || s.id !== state.currentSessionId))
       .slice()
       .reverse()
       .forEach((s) => opts.push([s.id, sessionLabel(s)]));
-    const selected = id === 'all' ? 'all' : id === state.currentSessionId ? 'current' : id;
+    const selected = id === 'all' ? 'all' : activeHasGames && id === state.currentSessionId ? 'current' : id;
     return `<select data-field="scope" aria-label="Which games to include">${opts
       .map(([v, t]) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(t)}</option>`)
       .join('')}</select>`;
@@ -845,6 +902,15 @@ Player score   sum of PAE over every game played</pre>
         <p style="margin:0">Current: <b>${esc(sessionLabel(cur))}</b>${cur ? ` · ${plural(curGames, 'game')}` : ''}</p>
         <button class="btn primary big" data-act="new-session">Start a new session</button>
         <p class="hint">A new session also starts automatically if you save a game more than 8 hours after the last one.</p>
+        ${state.sessions.filter(s => !state.games.some(g => g.sessionId === s.id)).length ? `
+          <h3>Empty sessions</h3>
+          <p class="hint">Remove sessions with no recorded games. Sessions containing games are protected.</p>
+          ${state.sessions.filter(s => !state.games.some(g => g.sessionId === s.id)).map(s => `
+            <div class="row" style="align-items:center;justify-content:space-between;gap:12px">
+              <span>${esc(sessionLabel(s))}</span>
+              <button class="btn small danger" data-act="delete-session" data-id="${esc(s.id)}">Delete session</button>
+            </div>`).join('')}
+        ` : ''}
       </section>
 
       <section class="card stack">
@@ -883,15 +949,17 @@ Player score   sum of PAE over every game played</pre>
 
       <section class="card stack">
         <h2>Backup</h2>
-        <p style="margin:0">Last backup: <b>${esc(last)}</b>${state.backup.changesSinceExport ? ` · ${plural(state.backup.changesSinceExport, 'change')} since` : ''}</p>
+        <p style="margin:0">Last download on this device: <b>${esc(last)}</b>${state.backup.changesSinceExport ? ` · ${plural(state.backup.changesSinceExport, 'change')} since` : ''}</p>
         <div class="row">
           <button class="btn primary" data-act="export">Download backup</button>
           ${canShareFiles() ? '<button class="btn" data-act="share">Share backup…</button>' : ''}
-          <label class="btn file-btn">Import backup<input type="file" accept=".json,application/json,text/plain" data-field="import-file"></label>
+          ${readOnly ? '' : '<label class="btn file-btn">Import backup<input type="file" accept=".json,application/json,text/plain" data-field="import-file"></label>'}
         </div>
         ${imp}
-        <p class="hint">${esc(persistText)} ${persistStatus === 'best-effort' ? '<button class="btn small" data-act="persist">Ask again</button>' : ''}</p>
-        <p class="hint">Your scores live only on this phone, inside Chrome. Clearing Chrome's data for this site deletes them, so download a backup after each session.</p>
+        <p class="hint">${cloudReady
+          ? 'Players, games, sessions, and scoring settings are stored in Firebase and sync across approved devices. Download backup saves a JSON copy of the currently loaded shared data to your device.'
+          : 'This app is not connected to Firebase. Backups contain the data currently loaded on this device.'}</p>
+        ${cloudReady ? '<p class="hint">Local drafts and the last-download timestamp stay on this device. A backup is a snapshot, not a live sync.</p>' : `<p class="hint">${esc(persistText)}</p>`}
       </section>
 
       <section class="card stack">
@@ -1007,6 +1075,7 @@ Player score   sum of PAE over every game played</pre>
   }
 
   function confirmImport() {
+    if (cloudReady) return toast('Use the cloud import tool to import a backup safely.');
     if (!pendingImport) return;
     const data = pendingImport.data;
     data.ui = { ...defaultState().ui, tab: 'settings' };
@@ -1092,6 +1161,11 @@ Player score   sum of PAE over every game played</pre>
       : 'Rating-weighted pickleball scoring';
     $('#banner').innerHTML = renderBanner();
     $('#view').innerHTML = views[tab]();
+    if (readOnly) {
+      // Remove editing controls, including player fields and game actions.
+      $('#view').querySelectorAll('[data-act="edit-game"], [data-act="delete-game"], [data-act="delete-player"], [data-act="new-session"], [data-act="delete-session"], [data-act="erase-all"], [data-act="reset-scoring"], [data-act="import-confirm"], [data-act="load-demo"], [data-act="save-game"], [data-act="set-winner"], [data-act="clear-score"], [data-act="scale-step"], [data-act="pick"], [data-act="step"], [data-act="rematch"], [data-act="import-cancel"], [data-act="seg"][data-name="strength"], [data-act="seg"][data-name="target"], [data-act="record-game"], form[data-form="add-player"]').forEach(el => el.remove());
+      $('#view').querySelectorAll('[data-field="player-name"], [data-field="player-dupr"], [data-field="player-dupr-doubles"], [data-field="player-active"], [data-field="scale"], [data-field="rank-by"], [data-field="score"], [data-field="win-by-two"]').forEach(el => { el.disabled = true; });
+    }
     if (tab === 'play') updatePlayDynamic();
   }
 
@@ -1109,6 +1183,7 @@ Player score   sum of PAE over every game played</pre>
     const el = e.target.closest('[data-act]') || e.target.closest('.tabbar [data-tab]');
     if (!el) return;
     const act = el.dataset.act || 'tab';
+    if (readOnly && !['tab', 'sort', 'select-player', 'show-all', 'show-history', 'export', 'share'].includes(act)) return;
     const d = draft();
     switch (act) {
       case 'tab':
@@ -1223,6 +1298,27 @@ Player score   sum of PAE over every game played</pre>
         render();
         return toast(`Deleted ${name}.`);
       }
+      case 'delete-session': {
+        const id = el.dataset.id;
+        const session = sessionById(id);
+        if (!session) return;
+        // Never cascade-delete historical games or create dangling session references.
+        if (state.games.some(g => g.sessionId === id)) {
+          return toast('This session contains games. Delete or move its games first.');
+        }
+        if (!confirmTap(el, 'session:' + id)) return;
+        state.sessions = state.sessions.filter(s => s.id !== id);
+        if (state.currentSessionId === id) {
+          const used = new Set(state.games.map(g => g.sessionId));
+          state.currentSessionId = [...state.sessions].reverse().find(s => used.has(s.id))?.id
+            || state.sessions[state.sessions.length - 1]?.id || null;
+        }
+        if (state.ui.scope === id) state.ui.scope = 'current';
+        state.backup.changesSinceExport += 1;
+        save();
+        render();
+        return toast('Empty session deleted.');
+      }
       case 'new-session':
         startSession();
         save();
@@ -1276,6 +1372,7 @@ Player score   sum of PAE over every game played</pre>
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (readOnly) return;
     if (el.dataset.field !== 'score') return;
     const key = el.dataset.side;
     const v = el.value.trim();
@@ -1291,6 +1388,7 @@ Player score   sum of PAE over every game played</pre>
   document.addEventListener('change', (e) => {
     const el = e.target;
     const field = el.dataset.field;
+    if (readOnly && !['scope', 'history-player'].includes(field)) return;
     if (!field) return;
     const p = el.dataset.id && playerById(el.dataset.id);
     switch (field) {
@@ -1358,6 +1456,7 @@ Player score   sum of PAE over every game played</pre>
   });
 
   document.addEventListener('submit', (e) => {
+    if (readOnly && e.target.dataset.form === 'add-player') { e.preventDefault(); return; }
     if (e.target.dataset.form === 'add-player') {
       e.preventDefault();
       addPlayer(e.target);

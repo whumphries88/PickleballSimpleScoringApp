@@ -338,3 +338,23 @@ table.plain th, table.plain td { text-align: left; }
 .court ~ .expect { padding: 8px 10px; margin-bottom: 8px; font-size: .88rem; line-height: 1.4; }
 .court ~ .btn.big { min-height: 50px; }
 .court ~ .error-text { margin-top: 4px; }
+
+/* Firebase auth status: a compact second row, without changing the existing tabs. */
+.auth-controls { max-width:640px; margin:6px auto 0; display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+#auth-status { font-size:.75rem; opacity:.85; overflow-wrap:anywhere; }
+#auth-button { font-size:.75rem; padding:5px 9px; border-radius:8px; border:1px solid #a4bbaa; background:#e8f0ea; color:#14201a; cursor:pointer; }
+#auth-button:disabled { opacity:.55; cursor:default; }
+
+/* Shared database access: never display stale local scores as if they were shared. */
+body:not(.cloud-unlocked) #view, body:not(.cloud-unlocked) .tabbar, body:not(.cloud-unlocked) #banner { display:none !important; }
+.cloud-gate { margin: 16px auto; max-width:640px; padding:18px; border-radius:12px; background:var(--surface,#202b27); }
+body.cloud-unlocked .cloud-gate { display:none; }
+.cloud-tools { max-width:640px; margin:8px auto; padding:4px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:0.8rem; }
+.cloud-tools[hidden] { display:none; }
+
+/* Viewer role: keep read-only tabs and analytics visible. */
+body.cloud-viewer .tabbar button[data-tab="play"] { display: none; }
+body.cloud-viewer #cloud-import-button { display: none !important; }
+body.cloud-viewer #view [data-act="save-game"],
+body.cloud-viewer #view [data-act="edit-game"],
+body.cloud-viewer #view [data-act="delete-game"] { display: none !important; }
